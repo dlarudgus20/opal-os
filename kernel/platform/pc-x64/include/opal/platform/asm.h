@@ -34,6 +34,10 @@ struct cpuid_info {
     uint32_t edx;
 };
 
+ALWAYS_INLINE void pause(void) {
+    __asm__ volatile ("pause");
+}
+
 ALWAYS_INLINE void out8(uint16_t port, uint8_t value) {
     __asm__ volatile ("out %1, %0" : : "a"(value), "Nd"(port));
 }
@@ -56,20 +60,12 @@ ALWAYS_INLINE uint16_t in16(uint16_t port) {
 
 ALWAYS_INLINE void insw(uint16_t port, void *dst, size_t words) {
     unsigned char (*rdi)[words * 2] = dst;
-    __asm__ volatile (
-        "rep insw"
-        : "+D"(rdi), "+c"(words), "=m"(*rdi)
-        : "d"(port)
-    );
+    __asm__ volatile ( "rep insw" : "+D"(rdi), "+c"(words), "=m"(*rdi) : "d"(port));
 }
 
 ALWAYS_INLINE void outsw(uint16_t port, const void *src, size_t words) {
     const unsigned char (*rsi)[words * 2] = src;
-    __asm__ volatile (
-        "rep outsw"
-        : "+S"(rsi), "+c"(words)
-        : "d"(port), "m"(*rsi)
-    );
+    __asm__ volatile ( "rep outsw" : "+S"(rsi), "+c"(words) : "d"(port), "m"(*rsi));
 }
 
 ALWAYS_INLINE uint64_t rflags_get(void) {
@@ -143,11 +139,9 @@ ALWAYS_INLINE void write_cr3(uint64_t value) {
 
 ALWAYS_INLINE struct cpuid_info cpuid(uint32_t leaf, uint32_t subleaf) {
     struct cpuid_info info;
-    __asm__ volatile (
-        "cpuid"
+    __asm__ volatile ( "cpuid"
         : "=a"(info.eax), "=b"(info.ebx), "=c"(info.ecx), "=d"(info.edx)
-        : "a"(leaf), "c"(subleaf)
-    );
+        : "a"(leaf), "c"(subleaf));
     return info;
 }
 
@@ -175,18 +169,18 @@ ALWAYS_INLINE void tlb_flush_for(uintptr_t va) {
     __asm__ volatile ( "invlpg [%0]" : : "r"(va) : "memory" );
 }
 
-ALWAYS_INLINE void load_gdt(void* gdt, size_t size) {
+ALWAYS_INLINE void load_gdt(void *gdt, size_t size) {
     struct PACKED {
         uint16_t size;
-        void* base;
+        void *base;
     } gdtr = { (uint16_t)(size - 1), gdt };
     __asm__ volatile ( "lgdt [%0]" : : "m"(gdtr) );
 }
 
-ALWAYS_INLINE void load_idt(void* idt, size_t size) {
+ALWAYS_INLINE void load_idt(void *idt, size_t size) {
     struct PACKED {
         uint16_t size;
-        void* base;
+        void *base;
     } idtr = { (uint16_t)(size - 1), idt };
     __asm__ volatile ( "lidt [%0]" : : "m"(idtr) );
 }

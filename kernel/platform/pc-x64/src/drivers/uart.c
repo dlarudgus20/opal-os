@@ -1,8 +1,9 @@
-#include <stdint.h>
+#include <kc/fmt.h>
+
+#include <opal/klog.h>
 
 #include <opal/platform/drivers/uart.h>
 #include <opal/platform/asm.h>
-#include <kc/fmt.h>
 
 #define UART_REG_DATA 0
 #define UART_REG_IER 1
@@ -15,7 +16,10 @@
 
 #define UART_COM1_BASE 0x3F8
 
-void platform_uart_init(void) {
+static struct klog_sink klog_sink_uart;
+static struct trivia_sink trivia_sink_uart;
+
+void hw_init(void) {
     out8(UART_COM1_BASE + UART_REG_IER, 0x00); /* Disable interrupts */
     out8(UART_COM1_BASE + UART_REG_LCR, 0x80); /* Enable DLAB */
 
@@ -28,29 +32,59 @@ void platform_uart_init(void) {
     out8(UART_COM1_BASE + UART_REG_MCR, 0x0B); /* IRQs disabled, RTS/DSR set */
 }
 
-void platform_uart_write_char(char ch) {
-    while (!(in8(UART_COM1_BASE + UART_REG_LSR) & 0x20)) {
-    }
+void uart_init(void) {
+    hw_init();
+    klog_register_sink(&klog_sink_uart);
+    klog_register_trivia_sink(&trivia_sink_uart);
+}
+
+static void write_byte(char ch) {
+    while (!(in8(UART_COM1_BASE + UART_REG_LSR) & 0x20)) {}
     out8(UART_COM1_BASE + UART_REG_DATA, (uint8_t)ch);
 }
 
-static bool uart_fmt_write(struct fmt *fmt, char ch) {
-    (void)fmt;
+static void write_char(char ch) {
     if (ch == '\n') {
-        platform_uart_write_char('\r');
+        write_byte('\r');
     }
-    platform_uart_write_char(ch);
-    return true;
+    write_byte(ch);
 }
 
-void platform_uart_printf(const char *format, ...) {
-    va_list args;
-    va_start(args, format);
-    platform_uart_vprintf(format, args);
-    va_end(args);
+static void write_string(const char *str) {
+    for (size_t i = 0; str[i] != '\0'; i++) {
+        write_char(str[i]);
+    }
 }
 
-void platform_uart_vprintf(const char *format, va_list args) {
-    struct fmt output = { .write_fn = uart_fmt_write };
-    fmt_vsprintf(&output, format, args);
+static void write_string_n(const char *bytes, size_t len) {
+    for (size_t i = 0; i < len; i++) {
+        write_char(bytes[i]);
+    }
 }
+
+static void uart_klog_write(uint16_t level, const char *msg, uint16_t msglen) {
+    const char *colors[KLOG_LEVEL_COUNT] = {
+        // clang-format off
+        "\033[97;101m",     // red bg & white fg for KLOG_CRITICAL
+        "\033[91m",         // red for KLOG_ERROR
+        "\033[93m",         // yellow for KLOG_WARNING
+        "\033[96m",         // cyan for KLOG_NOTICE
+        "\033[92m",         // green for KLOG_INFO
+        "\033[90m",         // gray for KLOG_DEBUG
+        // clang-format on
+    };
+
+    const char *color = colors[level < KLOG_LEVEL_COUNT ? level : KLOG_DEBUG];
+
+    write_string(color);
+    write_string_n(msg, msglen);
+    write_string("\033[0m\n"); // reset color & newline
+}
+
+static struct klog_sink klog_sink_uart = {
+    .write = uart_klog_write,
+};
+
+static struct trivia_sink trivia_sink_uart = {
+    .write = write_char,
+};

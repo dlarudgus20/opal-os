@@ -1,4 +1,4 @@
-%define MB2_MAGIC 0xE85250D6
+%define MB2_MAGIC 0xe85250d6
 
 %define DISPLACEMENT (0xffffffff80000000 - 0x00200000)
 %define STACK_TOP 0xffffffff8f200000
@@ -24,12 +24,17 @@ section .bss
 align 4096
 tmp_table: resb 0x5000
 
+global g_boot_mb2_info
+g_boot_mb2_info: resd 2
+
 section .startup alloc exec progbits
 
 bits 32
 global _start
 _start:
     cli
+    mov [g_boot_mb2_info - DISPLACEMENT], ebx
+    mov [g_boot_mb2_info - DISPLACEMENT + 4], eax
     mov esp, __stack_top_lba
 
     ; PML4(0)
