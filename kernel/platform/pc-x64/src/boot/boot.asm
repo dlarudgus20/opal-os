@@ -3,8 +3,8 @@
 %define DISPLACEMENT (0xffffffff80000000 - 0x00200000)
 %define STACK_TOP 0xffffffff8f200000
 
-extern __stack_top_lba
-extern __stack_bottom_lba
+extern __stack_top_lma
+extern __stack_bottom_lma
 extern kmain
 
 section .multiboot2
@@ -15,6 +15,9 @@ mb2_header_start:
     dd 0                            ; i386 protected mode
     dd mb2_header_end - mb2_header_start
     dd -(MB2_MAGIC + (mb2_header_end - mb2_header_start))
+align 8, db 0
+    dw 5, 1                         ; framebuffer, optional
+    dd 20, 1024, 768, 32            ; width/height/bpp
 align 8, db 0
     dd 0, 8                         ; end tag
 mb2_header_end:
@@ -35,7 +38,7 @@ _start:
     cli
     mov [g_boot_mb2_info - DISPLACEMENT], ebx
     mov [g_boot_mb2_info - DISPLACEMENT + 4], eax
-    mov esp, __stack_top_lba
+    mov esp, __stack_top_lma
 
     ; PML4(0)
     mov edi, tmp_table - DISPLACEMENT
@@ -67,7 +70,7 @@ _start:
     mov dword [ebx + 0x18], 0x00800083
     ; PDT_high[0x3c0] -> stack (2MB)
     ; ffff ffff 8f*
-    mov dword [ebx + 0x3c0], __stack_bottom_lba + 0x83
+    mov dword [ebx + 0x3c0], __stack_bottom_lma + 0x83
 
     ; Enable PAE
     mov eax, cr4

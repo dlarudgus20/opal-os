@@ -6,12 +6,23 @@
 
 #include <opal/klog.h>
 #include <opal/kmain.h>
-#include <opal/mm/map.h>
 #include <opal/platform/boot/bootinfo.h>
 
 #include "multiboot2.h"
+#include "e820.h"
 
 #define MAX_MODULE_ENTRIES 128
+
+static const struct bootinfo_memlayout_entry g_memlayout_reserved_areas[] = {
+    { .begin = 0x00000000, .end = 0x00100000 }, // low 1MB
+};
+
+static const struct bootinfo_memlayout g_memlayout = {
+    .kernel = { .begin = (phys_addr_t)__kernel_start_lma, .end = (phys_addr_t)__kernel_end_lma },
+    .early_accessible = { .begin = 0x00200000, .end = 0x00a00000 },
+    .reserved_areas = g_memlayout_reserved_areas,
+    .reserved_areas_len = countof(g_memlayout_reserved_areas),
+};
 
 // boot.asm
 extern struct {
@@ -26,9 +37,6 @@ static struct bootinfo_module_list g_modules = {
     .modules = g_module_entries,
     .len = 0,
 };
-
-static struct mmap_entry g_mmap_entries[MAX_MMAP_ENTRIES];
-static struct mmap g_boot_mmap = { .entries = g_mmap_entries, .length = 0 };
 
 static struct bootinfo_fb g_fbinfo;
 
@@ -58,7 +66,8 @@ static void parse_mb2_module(const struct mb_tag_module *module) {
 }
 
 static void parse_mb2_mmap(const struct mb_tag_mmap *mmap) {
-    if (g_boot_mmap.length > 0) {
+    const struct bootinfo_mmap *sanitized = bootinfo_e820_get_sanitized();
+    if (sanitized->entries != NULL) {
         kerror("multiboot: duplicated boot mmap is ignored");
         return;
     }
@@ -71,21 +80,18 @@ static void parse_mb2_mmap(const struct mb_tag_mmap *mmap) {
         return;
     }
 
-    g_boot_mmap.length = 0;
-
     while (entry_ptr + mmap->entry_size <= entry_end) {
         const struct mb_mmap_entry *entry = (const struct mb_mmap_entry *)entry_ptr;
 
-        if (g_boot_mmap.length >= MAX_MMAP_ENTRIES) {
+        if (!bootinfo_e820_push(entry)) {
             kerror("multiboot: too many boot mmap entries, some entries are ignored");
             break;
         }
 
-        g_mmap_entries[g_boot_mmap.length++] =
-            (struct mmap_entry){ .addr = entry->addr, .len = entry->len, .type = entry->type };
-
         entry_ptr += mmap->entry_size;
     }
+
+    bootinfo_e820_sanitize();
 }
 
 static bool is_supported_rgb(const struct mb_tag_framebuffer_direct *fb) {
@@ -113,16 +119,18 @@ static void parse_mb2_fb(const struct mb_tag_framebuffer *fb) {
         return;
     }
 
-    const struct mb_tag_framebuffer_direct *direct = NULL;
+    if (fb->framebuffer_type != MULTIBOOT_FRAMEBUFFER_TYPE_RGB) {
+        kwarn("multiboot: unsupported framebuffer (type=%d)", fb->framebuffer_type);
+        return;
+    }
 
-    if (fb->framebuffer_type == MULTIBOOT_FRAMEBUFFER_TYPE_RGB) {
-        direct = (const struct mb_tag_framebuffer_direct *)fb;
-        if (!is_supported_rgb(direct)) {
-            kwarn("multiboot: unsupported framebuffer");
-            return;
-        }
-    } else {
-        kwarn("multiboot: unsupported framebuffer");
+    const struct mb_tag_framebuffer_direct *direct = (const struct mb_tag_framebuffer_direct *)fb;
+    if (!is_supported_rgb(direct)) {
+        kwarn("multiboot: unsupported framebuffer (bpp=%d, pos=%d:%d:%d, mask=%02x/%02x/%02x)",
+            direct->fb.framebuffer_bpp, direct->framebuffer_red_field_position,
+            direct->framebuffer_green_field_position, direct->framebuffer_blue_field_position,
+            direct->framebuffer_red_mask_size, direct->framebuffer_green_mask_size,
+            direct->framebuffer_blue_mask_size);
         return;
     }
 
@@ -189,6 +197,10 @@ void bootinfo_init(void) {
     parse_mb2_info(g_boot_mb2_info.addr);
 }
 
+const struct bootinfo_memlayout *bootinfo_get_memlayout(void) {
+    return &g_memlayout;
+}
+
 const char *bootinfo_get_cmdline(void) {
     return g_cmdline;
 }
@@ -197,8 +209,8 @@ const struct bootinfo_module_list *bootinfo_get_modules(void) {
     return &g_modules;
 }
 
-const struct mmap *bootinfo_get_mmap(void) {
-    return &g_boot_mmap;
+const struct bootinfo_mmap *bootinfo_get_mmap(void) {
+    return bootinfo_e820_get_sanitized();
 }
 
 const struct bootinfo_fb *bootinfo_get_fb(void) {

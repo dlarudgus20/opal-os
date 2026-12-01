@@ -3,6 +3,9 @@
 
 #include <kc/inttypes.h>
 
+#define PAGE_BITWIDTH 12
+#define PAGE_SIZE (1 << PAGE_BITWIDTH)
+
 #define PHYS_ADDR_MAX UINTPTR_MAX
 #define PHYS_SIZE_MAX UINTPTR_MAX
 #define VIRT_ADDR_MAX UINTPTR_MAX
@@ -17,15 +20,15 @@ typedef uintptr_t virt_addr_t;
 typedef uintptr_t virt_size_t;
 
 enum {
-    MMAP_ENTRY_RESERVED = 2,
-    MMAP_ENTRY_ACPI = 3,
-    MMAP_ENTRY_NVS = 4,
-    MMAP_ENTRY_BAD = 5,
+    PLATFORM_MMAP_ENTRY_USABLE = 1,
+    PLATFORM_MMAP_ENTRY_RESERVED = 2,
+    PLATFORM_MMAP_ENTRY_ACPI = 3,
+    PLATFORM_MMAP_ENTRY_NVS = 4,
+    PLATFORM_MMAP_ENTRY_BAD = 5,
 };
 
 typedef uint32_t mmap_entry_type_t;
 
 [[nodiscard]] const char *mmap_entry_type_str(mmap_entry_type_t type);
-[[nodiscard]] int mmap_entry_overlap_priority(mmap_entry_type_t type);
 
 #endif

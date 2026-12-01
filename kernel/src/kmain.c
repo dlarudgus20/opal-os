@@ -1,24 +1,40 @@
 #include <opal/kmain.h>
 #include <opal/klog.h>
+#include <opal/kargs.h>
 #include <opal/test.h>
+#include <opal/mm/mm.h>
 
 #include <opal/platform/asm.h>
-#include <opal/platform/boot/boot.h>
+#include <opal/platform/platform.h>
 
 #include <opal/mm/map.h>
 #include <opal/platform/boot/bootinfo.h>
-#include <opal/platform/drivers/uart.h>
+
+static void print_boot_mmap(const struct bootinfo_mmap *mmap) {
+    kinfo("e820 map:");
+    for (uint32_t i = 0; i < mmap->length; i++) {
+        const struct bootinfo_mmap_entry *entry = &mmap->entries[i];
+
+        if (entry->addr <= entry->addr + entry->len) {
+            kinfo(" [%#018" PRIphys ", %#018" PRIphys ") %s", entry->addr, entry->addr + entry->len,
+                mmap_entry_type_str(entry->type));
+        } else {
+            kinfo(" [%#018" PRIphys ", %#018" PRIphys "] %s", entry->addr, PHYS_ADDR_MAX,
+                mmap_entry_type_str(entry->type));
+        }
+    }
+}
 
 static void print_mmap(const struct mmap *mmap) {
+    kinfo("memory map:");
     for (uint32_t i = 0; i < mmap->length; i++) {
         const struct mmap_entry *entry = &mmap->entries[i];
 
-        phys_addr_t end = entry->addr + entry->len;
-        if (entry->addr <= end) {
-            kinfo("  [%#018" PRIphys ", %#018" PRIphys ") %s", entry->addr, end,
+        if (entry->range.end != 0) {
+            kinfo(" [%#018" PRIphys ", %#018" PRIphys ") %s", entry->range.begin, entry->range.end,
                 mmap_entry_type_str(entry->type));
         } else {
-            kinfo("  [%#018" PRIphys ", %#018" PRIphys "] %s", entry->addr, PHYS_ADDR_MAX,
+            kinfo(" [%#018" PRIphys ", %#018" PRIphys "] %s", entry->range.begin, PHYS_ADDR_MAX,
                 mmap_entry_type_str(entry->type));
         }
     }
@@ -26,10 +42,12 @@ static void print_mmap(const struct mmap *mmap) {
 
 void kmain(void) {
     klog_init();
-    uart_init();
-    boot_init();
+    platform_init();
+    kargs_init();
+    mm_init();
 
-    print_mmap(bootinfo_get_mmap());
+    print_boot_mmap(bootinfo_get_mmap());
+    print_mmap(mm_map_get());
 
     test_run();
 

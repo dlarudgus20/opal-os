@@ -5,7 +5,7 @@
 
 #include <kc/attributes.h>
 
-void uart_init(void);
+void uart_early_init(void);
 void uart_write_char(char ch);
 
 #endif

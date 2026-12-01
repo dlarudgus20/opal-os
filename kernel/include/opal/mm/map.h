@@ -3,31 +3,31 @@
 
 #include <stddef.h>
 
-#include <opal/mm/types.h>
+#include <opal/mm/memrange.h>
 
-#define MAX_MMAP_ENTRIES 128
+#define MAX_MMAP_ENTRIES 256
 
 enum {
-    MM_SEC_ENTRY_METADATA,
-    MM_SEC_ENTRY_RESERVED,
-    MM_SEC_ENTRY_USABLE,
+    // boot mmap should report useable memory areas as this type.
+    MMAP_ENTRY_USABLE = 1,
+
+    MMAP_ENTRY_RESERVED = 2,
 };
 
 struct tmpalloc;
 
 struct mmap_entry {
-    phys_addr_t addr;
-    phys_size_t len;
+    struct memrange range;
     mmap_entry_type_t type;
 };
 
 struct mmap {
-    struct mmap_entry *entries;
+    const struct mmap_entry *entries;
     uint32_t length;
 };
 
 void mm_map_init(void);
 
-const char *mm_sec_entry_type_str(mmap_entry_type_t type);
+const struct mmap *mm_map_get(void);
 
 #endif

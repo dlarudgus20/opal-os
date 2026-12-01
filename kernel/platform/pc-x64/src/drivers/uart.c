@@ -32,7 +32,7 @@ void hw_init(void) {
     out8(UART_COM1_BASE + UART_REG_MCR, 0x0B); /* IRQs disabled, RTS/DSR set */
 }
 
-void uart_init(void) {
+void uart_early_init(void) {
     hw_init();
     klog_register_sink(&klog_sink_uart);
     klog_register_trivia_sink(&trivia_sink_uart);

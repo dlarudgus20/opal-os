@@ -6,7 +6,28 @@
 
 #include <opal/mm/types.h>
 
-struct mmap;
+struct bootinfo_memlayout_entry {
+    phys_addr_t begin;
+    phys_addr_t end;
+};
+
+struct bootinfo_memlayout {
+    struct bootinfo_memlayout_entry kernel;
+    struct bootinfo_memlayout_entry early_accessible;
+    const struct bootinfo_memlayout_entry *reserved_areas;
+    uint32_t reserved_areas_len;
+};
+
+struct bootinfo_mmap_entry {
+    phys_addr_t addr;
+    phys_size_t len;
+    mmap_entry_type_t type;
+};
+
+struct bootinfo_mmap {
+    struct bootinfo_mmap_entry *entries;
+    uint32_t length;
+};
 
 struct bootinfo_fb {
     phys_addr_t addr;
@@ -29,9 +50,14 @@ struct bootinfo_module_list {
 
 void bootinfo_init(void);
 
+const struct bootinfo_memlayout *bootinfo_get_memlayout(void);
 const char *bootinfo_get_cmdline(void);
 const struct bootinfo_module_list *bootinfo_get_modules(void);
-const struct mmap *bootinfo_get_mmap(void);
+const struct bootinfo_mmap *bootinfo_get_mmap(void);
 const struct bootinfo_fb *bootinfo_get_fb(void);
+
+// linker script
+extern char __kernel_start_lma[];
+extern char __kernel_end_lma[];
 
 #endif

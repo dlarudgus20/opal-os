@@ -8,7 +8,7 @@ static void swap(void *a, void *b, size_t size) {
     }
 }
 
-void sort(void *ptr, size_t count, size_t size, int (*comp)(const void *, const void *)) {
+void qsort(void *ptr, size_t count, size_t size, int (*comp)(const void *, const void *)) {
     // heapsort
     unsigned char *p = ptr;
     size_t start = count / 2 * size; // first leaf
