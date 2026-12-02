@@ -19,6 +19,8 @@ all: build
 
 -include $(OBJECTS:.o=.d)
 
+$(BUILD_DIR)/tests/%.c.o $(BUILD_DIR)/platform/$(PLATFORM)/tests/%.c.o: INCLUDE_FLAGS += -iquote src
+
 $(BUILD_DIR)/%.c.o: %.c $(BUILD_RULES)
 	@mkdir -p $(dir $@)
 	$(TOOLSET_CC) $(CFLAGS) $(INCLUDE_FLAGS) -MMD -MP -MF $(@:.o=.d) -c $< -o $@

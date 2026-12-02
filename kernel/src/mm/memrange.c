@@ -40,14 +40,6 @@ bool memrange_is_addr_right(struct memrange range, phys_addr_t addr) {
     return range.end != 0 && range.end <= addr;
 }
 
-bool memrange_replace_begin(struct memrange *range, phys_addr_t begin) {
-    if (range->end != 0 && range->end <= begin) {
-        return false;
-    }
-    range->begin = begin;
-    return true;
-}
-
 bool memrange_is_overlapping(struct memrange a, struct memrange b) {
     return !memrange_is_addr_right(a, b.begin) && !memrange_is_addr_right(b, a.begin);
 }

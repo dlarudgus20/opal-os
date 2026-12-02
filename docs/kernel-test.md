@@ -39,6 +39,8 @@ DEFINE_TEST(snprintf_unsigned) {
 
 새 테스트 파일은 테스트 디렉터리에 추가하면 빌드 규칙이 수집합니다. 호출 목록을 수동으로 관리할 필요가 없습니다. [공통 빌드 규칙](../mkfiles/rules.mk), [pc-x64 링커 스크립트](../kernel/platform/pc-x64/src/linker.ld)
 
+`tests/`와 플랫폼별 `tests/`의 C 소스는 `src/`를 `-iquote` 경로로 받습니다. 내부 헤더가 필요한 테스트에서는 `#include "mm/mmap_mut.h"`처럼 `src/` 기준 경로를 큰따옴표로 포함합니다. 일반 소스의 헤더 검색 경로에는 영향을 주지 않습니다.
+
 ## 4. 실행과 결과
 
 1. `kmain()`이 `test_run()`을 호출합니다. 실행기는 집계 값을 초기화하고 `==== test run ====`을 출력한 뒤 등록된 테스트를 순회합니다.

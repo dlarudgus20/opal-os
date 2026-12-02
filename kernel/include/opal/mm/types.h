@@ -10,4 +10,8 @@
 
 typedef virt_addr_t pfn_t;
 
+typedef uint32_t mmap_entry_type_t;
+
+[[nodiscard]] const char *mmap_entry_type_str(mmap_entry_type_t type);
+
 #endif

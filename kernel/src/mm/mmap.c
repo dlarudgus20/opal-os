@@ -4,25 +4,26 @@
 #include <kc/string.h>
 
 #include <opal/klog.h>
-#include <opal/mm/map.h>
+#include <opal/mm/mmap.h>
+#include <opal/mm/tmpalloc.h>
 
 #include <opal/platform/boot/bootinfo.h>
 
 #include "mmap_mut.h"
 
 static struct mmap_entry g_entries[MAX_MMAP_ENTRIES];
-static union {
-    struct mmap mmap;
-    struct mmap_mut mut;
-} g_mmap = { .mut = { .entries = g_entries, .length = 0 } };
+struct mmap g_mmap;
 
-void mm_map_init(void) {
+void mmap_create_mut(struct mmap_mut *mut, struct tmpalloc *ta) {
     const struct bootinfo_mmap *mmap = bootinfo_get_mmap();
     if (mmap->entries == NULL) {
         panic("mm: boot mmap is not available");
     }
 
     const struct bootinfo_memlayout *memlayout = bootinfo_get_memlayout();
+
+    mut->entries = g_entries;
+    mut->length = 0;
 
     for (uint32_t i = 0; i < mmap->length; i++) {
         const struct bootinfo_mmap_entry *src = &mmap->entries[i];
@@ -39,7 +40,7 @@ void mm_map_init(void) {
             continue;
         }
 
-        if (!mmap_add_entry(&g_mmap.mut, range, src->type)) {
+        if (!mmap_add_entry(mut, range, src->type)) {
             panic("mm: boot mmap is too large");
         }
     }
@@ -52,19 +53,31 @@ void mm_map_init(void) {
             continue;
         }
 
-        if (!mmap_add_entry(&g_mmap.mut, range, MMAP_ENTRY_RESERVED)) {
+        if (!mmap_add_entry(mut, range, MMAP_ENTRY_RESERVED)) {
             panic("mm: boot mmap is too large");
         }
     }
 
     struct memrange kernel_range;
     if (memrange_containing_page(memlayout->kernel.begin, memlayout->kernel.end, &kernel_range)) {
-        if (!mmap_add_entry(&g_mmap.mut, kernel_range, MMAP_ENTRY_RESERVED)) {
+        if (!mmap_add_entry(mut, kernel_range, MMAP_ENTRY_RESERVED)) {
             panic("mm: boot mmap is too large");
         }
     }
+
+    struct bootinfo_memlayout_entry boot_ea = memlayout->early_accessible;
+    struct memrange early_accessible;
+    if (!memrange_covered_page(boot_ea.begin, boot_ea.end, &early_accessible)) {
+        panic("mm: invalid boot memlayout");
+    }
+    tmpalloc_init(ta, mut, early_accessible);
 }
 
-const struct mmap *mm_map_get(void) {
-    return &g_mmap.mmap;
+void mmap_finalize_mut(struct mmap_mut *mut) {
+    g_mmap.entries = mut->entries;
+    g_mmap.length = mut->length;
+}
+
+const struct mmap *mmap_get(void) {
+    return &g_mmap;
 }

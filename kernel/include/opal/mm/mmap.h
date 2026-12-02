@@ -11,10 +11,10 @@ enum {
     // boot mmap should report useable memory areas as this type.
     MMAP_ENTRY_USABLE = 1,
 
+    // other mmap_entry types kernel manages
     MMAP_ENTRY_RESERVED = 2,
+    MMAP_ENTRY_TMPALLOC = 3,
 };
-
-struct tmpalloc;
 
 struct mmap_entry {
     struct memrange range;
@@ -26,8 +26,6 @@ struct mmap {
     uint32_t length;
 };
 
-void mm_map_init(void);
-
-const struct mmap *mm_map_get(void);
+const struct mmap *mmap_get(void);
 
 #endif

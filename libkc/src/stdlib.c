@@ -40,3 +40,21 @@ void qsort(void *ptr, size_t count, size_t size, int (*comp)(const void *, const
         }
     }
 }
+
+void *binary_search(const void *key, const void *ptr, size_t count, size_t size,
+    int (*comp)(const void *, const void *)) {
+    const unsigned char *left = ptr;
+    const unsigned char *right = left + count * size;
+    while (left < right) {
+        const unsigned char *mid = left + (right - left) / size / 2 * size;
+        int cmp = comp(key, mid);
+        if (cmp > 0) {
+            left = mid + size;
+        } else if (cmp < 0) {
+            right = mid;
+        } else {
+            return (void *)mid;
+        }
+    }
+    return (void *)left;
+}

@@ -7,7 +7,7 @@
 #include <opal/platform/asm.h>
 #include <opal/platform/platform.h>
 
-#include <opal/mm/map.h>
+#include <opal/mm/mmap.h>
 #include <opal/platform/boot/bootinfo.h>
 
 static void print_boot_mmap(const struct bootinfo_mmap *mmap) {
@@ -17,10 +17,10 @@ static void print_boot_mmap(const struct bootinfo_mmap *mmap) {
 
         if (entry->addr <= entry->addr + entry->len) {
             kinfo(" [%#018" PRIphys ", %#018" PRIphys ") %s", entry->addr, entry->addr + entry->len,
-                mmap_entry_type_str(entry->type));
+                bootinfo_mmap_entry_type_str(entry->type));
         } else {
             kinfo(" [%#018" PRIphys ", %#018" PRIphys "] %s", entry->addr, PHYS_ADDR_MAX,
-                mmap_entry_type_str(entry->type));
+                bootinfo_mmap_entry_type_str(entry->type));
         }
     }
 }
@@ -47,7 +47,7 @@ void kmain(void) {
     mm_init();
 
     print_boot_mmap(bootinfo_get_mmap());
-    print_mmap(mm_map_get());
+    print_mmap(mmap_get());
 
     test_run();
 

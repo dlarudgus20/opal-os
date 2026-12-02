@@ -4,7 +4,7 @@
 #include <kc/kassert.h>
 
 #include <opal/klog.h>
-#include <opal/mm/map.h>
+#include <opal/mm/mmap.h>
 
 #include "e820.h"
 
@@ -67,15 +67,20 @@ static void overlaps_swap_remove(uint32_t index) {
     g_overlaps_len--;
 }
 
-static int compare_cp(const void *a, const void *b) {
-    const struct change_point *ca = a;
-    const struct change_point *cb = b;
-    return (ca->addr > cb->addr) - (ca->addr < cb->addr);
-}
-
 static bool cp_is_start(const struct change_point *cp) {
     struct mb_mmap_entry *entry = &g_original[cp->index];
     return cp->addr == entry->addr;
+}
+
+static int compare_cp(const void *a, const void *b) {
+    const struct change_point *ca = a;
+    const struct change_point *cb = b;
+    const int addr_order = (ca->addr > cb->addr) - (ca->addr < cb->addr);
+    if (addr_order != 0) {
+        return addr_order;
+    }
+    // At equal addresses, process starts before ends to keep touching ranges active.
+    return cp_is_start(cb) - cp_is_start(ca);
 }
 
 static void create_change_points(void) {

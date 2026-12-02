@@ -6,6 +6,16 @@
 
 #include <opal/mm/types.h>
 
+typedef uint32_t bootinfo_mmap_entry_type_t;
+
+enum {
+    PLATFORM_MMAP_ENTRY_USABLE = 1,
+    PLATFORM_MMAP_ENTRY_RESERVED = 2,
+    PLATFORM_MMAP_ENTRY_ACPI = 3,
+    PLATFORM_MMAP_ENTRY_NVS = 4,
+    PLATFORM_MMAP_ENTRY_BAD = 5,
+};
+
 struct bootinfo_memlayout_entry {
     phys_addr_t begin;
     phys_addr_t end;
@@ -21,7 +31,7 @@ struct bootinfo_memlayout {
 struct bootinfo_mmap_entry {
     phys_addr_t addr;
     phys_size_t len;
-    mmap_entry_type_t type;
+    bootinfo_mmap_entry_type_t type;
 };
 
 struct bootinfo_mmap {
@@ -55,6 +65,8 @@ const char *bootinfo_get_cmdline(void);
 const struct bootinfo_module_list *bootinfo_get_modules(void);
 const struct bootinfo_mmap *bootinfo_get_mmap(void);
 const struct bootinfo_fb *bootinfo_get_fb(void);
+
+[[nodiscard]] const char *bootinfo_mmap_entry_type_str(bootinfo_mmap_entry_type_t type);
 
 // linker script
 extern char __kernel_start_lma[];

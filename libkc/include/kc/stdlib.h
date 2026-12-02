@@ -27,6 +27,9 @@ static inline bool ispower2(size_t value) {
 
 void qsort(void *ptr, size_t count, size_t size, int (*comp)(const void *, const void *));
 
+void *binary_search(const void *key, const void *ptr, size_t count, size_t size,
+    int (*comp)(const void *, const void *));
+
 kerrno_t kstrtoul(const char *str, int base, char **endptr, unsigned long *result);
 kerrno_t kstrtoul_exact(const char *str, int base, unsigned long max, unsigned long *result);
 

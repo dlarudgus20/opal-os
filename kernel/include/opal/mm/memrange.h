@@ -19,7 +19,6 @@ bool memrange_containing_page(phys_addr_t begin, phys_addr_t end, struct memrang
 
 bool memrange_end(struct memrange range, phys_addr_t *end);
 bool memrange_is_addr_right(struct memrange range, phys_addr_t addr);
-bool memrange_replace_begin(struct memrange *range, phys_addr_t begin);
 bool memrange_is_overlapping(struct memrange a, struct memrange b);
 
 bool memrange_intersection(struct memrange a, struct memrange b, struct memrange *out);

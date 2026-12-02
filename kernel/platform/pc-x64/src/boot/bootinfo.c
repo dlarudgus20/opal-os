@@ -6,6 +6,7 @@
 
 #include <opal/klog.h>
 #include <opal/kmain.h>
+#include <opal/mm/mmap.h>
 #include <opal/platform/boot/bootinfo.h>
 
 #include "multiboot2.h"
@@ -218,4 +219,22 @@ const struct bootinfo_fb *bootinfo_get_fb(void) {
         return NULL;
     }
     return &g_fbinfo;
+}
+
+const char *bootinfo_mmap_entry_type_str(bootinfo_mmap_entry_type_t type) {
+    static_assert((int)PLATFORM_MMAP_ENTRY_USABLE == (int)MMAP_ENTRY_USABLE);
+    switch (type) {
+        case PLATFORM_MMAP_ENTRY_USABLE:
+            return "Available";
+        case PLATFORM_MMAP_ENTRY_RESERVED:
+            return "Reserved";
+        case PLATFORM_MMAP_ENTRY_ACPI:
+            return "AcpiReclaimable";
+        case PLATFORM_MMAP_ENTRY_NVS:
+            return "AcpiNvs";
+        case PLATFORM_MMAP_ENTRY_BAD:
+            return "BadRAM";
+        default:
+            return "(unknown)";
+    }
 }
