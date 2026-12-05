@@ -6,7 +6,7 @@
 #include <opal/platform/mm/ptbl.h>
 #include <opal/platform/mm/layout.h>
 
-#define PFN_MAX (1ul << (PHYS_WIDTH - PAGE_BITWIDTH))
+#define PFN_MAX (1ul << PFN_VALID_BITWIDTH)
 
 struct pfn_range {
     pfn_t start;

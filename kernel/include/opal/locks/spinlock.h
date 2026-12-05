@@ -15,7 +15,11 @@ void spinlock_acquire(spinlock_t *lock);
 void spinlock_release(spinlock_t *lock);
 
 [[nodiscard]] irqsave_t irqspin_acquire(spinlock_t *lock);
-void irqspin_release(spinlock_t *lock, const irqsave_t *irqsave);
+void irqspin_release(spinlock_t *lock, irqsave_t *irqsave);
+
+static inline void spinlock_init(spinlock_t *lock) {
+    atomic_flag_clear(&lock->flag);
+}
 
 #define SPINLOCK_INIT { .flag = ATOMIC_FLAG_INIT }
 #define DEFINE_SPINLOCK(name) spinlock_t name = SPINLOCK_INIT

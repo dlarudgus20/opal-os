@@ -19,7 +19,7 @@ irqsave_t irqspin_acquire(spinlock_t *lock) {
     return (irqsave_t){ .irq_state = irq_state };
 }
 
-void irqspin_release(spinlock_t *lock, const irqsave_t *irqsave) {
+void irqspin_release(spinlock_t *lock, irqsave_t *irqsave) {
     spinlock_release(lock);
     if (irqsave->irq_state) {
         interrupts_enable();

@@ -4,6 +4,8 @@
 #include <opal/mm/types.h>
 #include <opal/utils/linkedlist.h>
 
+#define PFN_VALID_BITWIDTH (PHYS_BITWIDTH - PAGE_BITWIDTH)
+
 typedef uint16_t page_flags_t;
 
 enum : page_flags_t {
