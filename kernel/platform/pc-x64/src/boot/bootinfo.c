@@ -8,6 +8,7 @@
 #include <opal/kmain.h>
 #include <opal/mm/mmap.h>
 #include <opal/platform/boot/bootinfo.h>
+#include <opal/platform/mm/layout.h>
 
 #include "multiboot2.h"
 #include "e820.h"
@@ -15,12 +16,13 @@
 #define MAX_MODULE_ENTRIES 128
 
 static const struct bootinfo_memlayout_entry g_memlayout_reserved_areas[] = {
-    { .begin = 0x00000000, .end = 0x00100000 }, // low 1MB
+    // low 1MB
+    { .begin = 0x00000000, .end = 0x00100000 },
+    // kernel image
+    { .begin = (phys_addr_t)__kernel_start_lma, .end = (phys_addr_t)__kernel_end_lma },
 };
 
 static const struct bootinfo_memlayout g_memlayout = {
-    .kernel = { .begin = (phys_addr_t)__kernel_start_lma, .end = (phys_addr_t)__kernel_end_lma },
-    .early_accessible = { .begin = 0x00200000, .end = 0x00a00000 },
     .reserved_areas = g_memlayout_reserved_areas,
     .reserved_areas_len = countof(g_memlayout_reserved_areas),
 };

@@ -26,6 +26,17 @@ struct mmap {
     uint32_t length;
 };
 
+struct mmap_mut {
+    struct mmap_entry *entries;
+    uint32_t length;
+    struct memrange tmpalloc_range;
+};
+
 const struct mmap *mmap_get(void);
+
+// mmap_mut.c
+bool mmap_find_usable(struct mmap_mut *mmap, struct memrange range, phys_addr_t *out);
+bool mmap_add_entry(struct mmap_mut *mmap, struct memrange to_insert, mmap_entry_type_t type);
+bool mmap_tmpalloc_page(struct mmap_mut *mmap, phys_addr_t *out);
 
 #endif

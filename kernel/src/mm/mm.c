@@ -1,23 +1,14 @@
 #include <opal/mm/mm.h>
 #include <opal/mm/mmap.h>
-#include <opal/mm/tmpalloc.h>
 
-#include <opal/klog.h>
+#include <opal/platform/mm/ptbl.h>
 
 #include "mmap_mut.h"
 
 void mm_init(void) {
-    struct mmap_mut mut;
-    struct tmpalloc ta;
+    struct mmap_mut *mut = mmap_create_mut();
 
-    mmap_create_mut(&mut, &ta);
+    mm_kptbl_init(mut);
 
-    phys_addr_t addr;
-    if (!tmpalloc_alloc_page(&ta, &addr)) {
-        kerror("tmpalloc_alloc_page failed");
-    } else {
-        kinfo("tmpalloc: %#lx", addr);
-    }
-
-    mmap_finalize_mut(&mut);
+    mmap_finalize_mut();
 }

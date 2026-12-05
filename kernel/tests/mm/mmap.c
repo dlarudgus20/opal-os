@@ -1,7 +1,5 @@
 #include <opal/test.h>
-#include <opal/mm/tmpalloc.h>
-
-#include "mm/mmap_mut.h"
+#include <opal/mm/mmap.h>
 
 static struct memrange pages(phys_addr_t begin, phys_addr_t end) {
     return (struct memrange){ .begin = begin * PAGE_SIZE, .end = end * PAGE_SIZE };
@@ -37,14 +35,12 @@ DEFINE_TEST(mm_tmpalloc_sequential_pages) {
     struct mmap_entry entries[MAX_MMAP_ENTRIES] = {
         { .range = { PAGE_SIZE, 10 * PAGE_SIZE }, .type = MMAP_ENTRY_USABLE },
     };
-    struct mmap_mut map = { .entries = entries, .length = 1 };
-    struct tmpalloc ta;
-    tmpalloc_init(&ta, &map, pages(2, 8));
+    struct mmap_mut map = { .entries = entries, .length = 1, .tmpalloc_range = pages(2, 8) };
 
     phys_addr_t first = 0;
     phys_addr_t second = 0;
-    TEST_ASSERT_TRUE(tmpalloc_alloc_page(&ta, &first));
-    TEST_ASSERT_TRUE(tmpalloc_alloc_page(&ta, &second));
+    TEST_ASSERT_TRUE(mmap_tmpalloc_page(&map, &first));
+    TEST_ASSERT_TRUE(mmap_tmpalloc_page(&map, &second));
     TEST_EXPECT_EQ(2 * PAGE_SIZE, first);
     TEST_EXPECT_EQ(3 * PAGE_SIZE, second);
     TEST_ASSERT_EQ(3, map.length);

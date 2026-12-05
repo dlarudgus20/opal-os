@@ -52,6 +52,9 @@ SECTIONS {
     .bss (__bss_lma + __higher_half_displacement) : AT(__bss_lma) {
         *(COMMON)
         *(.bss* .gnu.linkonce.b.*)
+        . = ALIGN(4K);
+        __before_stack_lba = . - __higher_half_displacement;
+
         . = ALIGN(2M);
         __stack_bottom_lma = . - __higher_half_displacement;
         . += 0x200000;

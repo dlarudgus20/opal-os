@@ -9,6 +9,7 @@
 
 #include <opal/mm/mmap.h>
 #include <opal/platform/boot/bootinfo.h>
+#include <opal/platform/mm/ptbl.h>
 
 static void print_boot_mmap(const struct bootinfo_mmap *mmap) {
     kinfo("e820 map:");
@@ -48,6 +49,7 @@ void kmain(void) {
 
     print_boot_mmap(bootinfo_get_mmap());
     print_mmap(mmap_get());
+    mm_kptbl_print();
 
     test_run();
 

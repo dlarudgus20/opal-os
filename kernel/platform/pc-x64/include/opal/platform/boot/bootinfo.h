@@ -22,8 +22,6 @@ struct bootinfo_memlayout_entry {
 };
 
 struct bootinfo_memlayout {
-    struct bootinfo_memlayout_entry kernel;
-    struct bootinfo_memlayout_entry early_accessible;
     const struct bootinfo_memlayout_entry *reserved_areas;
     uint32_t reserved_areas_len;
 };
@@ -67,9 +65,5 @@ const struct bootinfo_mmap *bootinfo_get_mmap(void);
 const struct bootinfo_fb *bootinfo_get_fb(void);
 
 [[nodiscard]] const char *bootinfo_mmap_entry_type_str(bootinfo_mmap_entry_type_t type);
-
-// linker script
-extern char __kernel_start_lma[];
-extern char __kernel_end_lma[];
 
 #endif

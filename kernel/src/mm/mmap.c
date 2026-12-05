@@ -5,24 +5,34 @@
 
 #include <opal/klog.h>
 #include <opal/mm/mmap.h>
-#include <opal/mm/tmpalloc.h>
 
 #include <opal/platform/boot/bootinfo.h>
+#include <opal/platform/mm/layout.h>
 
 #include "mmap_mut.h"
 
 static struct mmap_entry g_entries[MAX_MMAP_ENTRIES];
-struct mmap g_mmap;
+static struct mmap g_mmap;
 
-void mmap_create_mut(struct mmap_mut *mut, struct tmpalloc *ta) {
-    const struct bootinfo_mmap *mmap = bootinfo_get_mmap();
+static struct mmap_entry g_entries_mut[MAX_MMAP_ENTRIES];
+static struct mmap_mut g_mmap_mut;
+
+static void copy_from_mut(void) {
+    memcpy(g_entries, g_entries_mut, g_mmap_mut.length * sizeof(g_entries[0]));
+    g_mmap.entries = g_entries;
+    g_mmap.length = g_mmap_mut.length;
+}
+
+struct mmap_mut *mmap_create_mut(void) {
+    const struct bootinfo_mmap *const mmap = bootinfo_get_mmap();
     if (mmap->entries == NULL) {
         panic("mm: boot mmap is not available");
     }
 
-    const struct bootinfo_memlayout *memlayout = bootinfo_get_memlayout();
+    const struct bootinfo_memlayout *const memlayout = bootinfo_get_memlayout();
 
-    mut->entries = g_entries;
+    struct mmap_mut *const mut = &g_mmap_mut;
+    mut->entries = g_entries_mut;
     mut->length = 0;
 
     for (uint32_t i = 0; i < mmap->length; i++) {
@@ -58,24 +68,18 @@ void mmap_create_mut(struct mmap_mut *mut, struct tmpalloc *ta) {
         }
     }
 
-    struct memrange kernel_range;
-    if (memrange_containing_page(memlayout->kernel.begin, memlayout->kernel.end, &kernel_range)) {
-        if (!mmap_add_entry(mut, kernel_range, MMAP_ENTRY_RESERVED)) {
-            panic("mm: boot mmap is too large");
-        }
-    }
-
-    struct bootinfo_memlayout_entry boot_ea = memlayout->early_accessible;
     struct memrange early_accessible;
-    if (!memrange_covered_page(boot_ea.begin, boot_ea.end, &early_accessible)) {
+    if (!memrange_covered_page(EARLYMAP_START_PHYS, EARLYMAP_END_PHYS, &early_accessible)) {
         panic("mm: invalid boot memlayout");
     }
-    tmpalloc_init(ta, mut, early_accessible);
+    mut->tmpalloc_range = early_accessible;
+
+    copy_from_mut();
+    return &g_mmap_mut;
 }
 
-void mmap_finalize_mut(struct mmap_mut *mut) {
-    g_mmap.entries = mut->entries;
-    g_mmap.length = mut->length;
+void mmap_finalize_mut(void) {
+    copy_from_mut();
 }
 
 const struct mmap *mmap_get(void) {

@@ -2,6 +2,8 @@
 #include <kc/stdlib.h>
 #include <kc/string.h>
 
+#include <opal/mm/mmap.h>
+
 #include "mmap_mut.h"
 
 // mmap_mut requires these invariants:
@@ -300,5 +302,25 @@ static bool overwrite_usable(
     }
 
     *index = idx;
+    return true;
+}
+
+bool mmap_tmpalloc_page(struct mmap_mut *mmap, phys_addr_t *out) {
+    phys_addr_t addr;
+    if (!mmap_find_usable(mmap, mmap->tmpalloc_range, &addr)) {
+        return false;
+    }
+
+    phys_addr_t end = addr + PAGE_SIZE;
+    if (end < addr) {
+        end = 0;
+    }
+
+    struct memrange page = { .begin = addr, .end = end };
+    if (!mmap_add_entry(mmap, page, MMAP_ENTRY_TMPALLOC)) {
+        return false;
+    }
+
+    *out = addr;
     return true;
 }
