@@ -1,5 +1,5 @@
-#ifndef OPAL_PLATFORM_PC_X64_ASM_H
-#define OPAL_PLATFORM_PC_X64_ASM_H
+#ifndef OPAL_PLATFORM_ASM_H
+#define OPAL_PLATFORM_ASM_H
 
 #include <stddef.h>
 #include <stdint.h>

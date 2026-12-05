@@ -18,8 +18,8 @@ static void print_boot_mmap(const struct bootinfo_mmap *mmap) {
         const struct bootinfo_mmap_entry *entry = &mmap->entries[i];
 
         if (entry->addr <= entry->addr + entry->len) {
-            kinfo(" [0x%016" PRIphys ", 0x%016" PRIphys ") %s", entry->addr, entry->addr + entry->len,
-                bootinfo_mmap_entry_type_str(entry->type));
+            kinfo(" [0x%016" PRIphys ", 0x%016" PRIphys ") %s", entry->addr,
+                entry->addr + entry->len, bootinfo_mmap_entry_type_str(entry->type));
         } else {
             kinfo(" [0x%016" PRIphys ", 0x%016" PRIphys "] %s", entry->addr, PHYS_ADDR_MAX,
                 bootinfo_mmap_entry_type_str(entry->type));
@@ -33,8 +33,8 @@ static void print_mmap(const struct mmap *mmap) {
         const struct mmap_entry *entry = &mmap->entries[i];
 
         if (entry->range.end != 0) {
-            kinfo(" [0x%016" PRIphys ", 0x%016" PRIphys ") %s", entry->range.start, entry->range.end,
-                mmap_entry_type_str(entry->type));
+            kinfo(" [0x%016" PRIphys ", 0x%016" PRIphys ") %s", entry->range.start,
+                entry->range.end, mmap_entry_type_str(entry->type));
         } else {
             kinfo(" [0x%016" PRIphys ", 0x%016" PRIphys "] %s", entry->range.start, PHYS_ADDR_MAX,
                 mmap_entry_type_str(entry->type));

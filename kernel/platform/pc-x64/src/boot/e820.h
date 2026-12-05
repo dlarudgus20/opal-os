@@ -1,5 +1,5 @@
-#ifndef BOOT_E280_H
-#define BOOT_E280_H
+#ifndef PLATFORM_BOOT_E280_H
+#define PLATFORM_BOOT_E280_H
 
 #include <opal/platform/boot/bootinfo.h>
 
