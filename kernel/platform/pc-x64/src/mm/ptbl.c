@@ -16,10 +16,8 @@
 
 #define HUGE_PAGE_SIZE 0x200000
 
-struct mapctx {
-    struct mmap_mut *mut;
-    bool is_direct_ready;
-};
+static struct mmap_mut *g_mmap_mut;
+static bool g_is_direct_ready;
 
 static struct ptbl *g_kptbl;
 
@@ -35,8 +33,8 @@ __attribute__((used)) static phys_addr_t virt_to_phys_direct(virt_addr_t va) {
     return va - DIRECT_MAP_START_VIRT;
 }
 
-static virt_addr_t phys_to_virt_table(const struct mapctx *ctx, phys_addr_t pa) {
-    if (!ctx->is_direct_ready) {
+static virt_addr_t phys_to_virt_table(phys_addr_t pa) {
+    if (!g_is_direct_ready) {
         kassert(pa < EARLYMAP_END_PHYS, "early pagetable overflow");
         return phys_to_virt_kernel(pa);
     } else {
@@ -44,21 +42,25 @@ static virt_addr_t phys_to_virt_table(const struct mapctx *ctx, phys_addr_t pa) 
     }
 }
 
-static phys_addr_t allocate_page(const struct mapctx *ctx) {
+static phys_addr_t allocate_page(void) {
+    if (!g_mmap_mut) {
+        panic("not implemented");
+    }
+
     phys_addr_t addr;
-    if (!mmap_tmpalloc_page(ctx->mut, &addr)) {
+    if (mmap_tmpalloc_pages(g_mmap_mut, 1, &addr) == 0) {
         addr = 0;
     }
     return addr;
 }
 
-static bool expand_hugepage(const struct mapctx *ctx, pte_t *pde) {
-    const phys_addr_t pt_pa = allocate_page(ctx);
+static bool expand_hugepage(pte_t *pde) {
+    const phys_addr_t pt_pa = allocate_page();
     if (pt_pa == 0) {
         return false;
     }
 
-    struct ptbl *const pt = (struct ptbl *)phys_to_virt_table(ctx, pt_pa);
+    struct ptbl *const pt = (struct ptbl *)phys_to_virt_table(pt_pa);
     const pte_t flags = (*pde & ~PTE_MASK_ADDR) & ~PTE_FLAG_HUGE;
 
     phys_addr_t pa = *pde & PTE_MASK_ADDR;
@@ -72,46 +74,45 @@ static bool expand_hugepage(const struct mapctx *ctx, pte_t *pde) {
 }
 
 static struct ptbl *get_or_alloc_table(
-    const struct mapctx *ctx, struct ptbl *parent, size_t index, pte_t flags, bool allow_huge) {
+    struct ptbl *parent, size_t index, pte_t flags, bool allow_huge) {
     pte_t *const entry = &parent->entries[index];
 
     if (*entry & PTE_FLAG_PRESENT) {
         if (*entry & PTE_FLAG_HUGE) {
             kassert(allow_huge, "unexpected huge page");
-            if (!expand_hugepage(ctx, entry)) {
+            if (!expand_hugepage(entry)) {
                 return NULL;
             }
         }
-        return (struct ptbl *)phys_to_virt_table(ctx, *entry & PTE_MASK_ADDR);
+        return (struct ptbl *)phys_to_virt_table(*entry & PTE_MASK_ADDR);
     }
 
-    const phys_addr_t child_pa = allocate_page(ctx);
+    const phys_addr_t child_pa = allocate_page();
     if (child_pa == 0) {
         return NULL;
     }
-    struct ptbl *child = (struct ptbl *)phys_to_virt_table(ctx, child_pa);
+    struct ptbl *child = (struct ptbl *)phys_to_virt_table(child_pa);
 
     memset(child, 0, sizeof(*child));
     parent->entries[index] = child_pa | PTE_FLAG_PRESENT | PTE_FLAG_WRITABLE | flags;
     return child;
 }
 
-static bool map_4k(
-    const struct mapctx *ctx, struct ptbl *ptbl, virt_addr_t va, phys_addr_t pa, pte_t flags) {
+static bool map_4k(struct ptbl *ptbl, virt_addr_t va, phys_addr_t pa, pte_t flags) {
     const size_t i4 = (va >> 39) & 0x1ffu;
     const size_t i3 = (va >> 30) & 0x1ffu;
     const size_t i2 = (va >> 21) & 0x1ffu;
     const size_t i1 = (va >> 12) & 0x1ffu;
 
-    struct ptbl *const pdpt = get_or_alloc_table(ctx, ptbl, i4, flags, false);
+    struct ptbl *const pdpt = get_or_alloc_table(ptbl, i4, flags, false);
     if (!pdpt) {
         return false;
     }
-    struct ptbl *const pd = get_or_alloc_table(ctx, pdpt, i3, flags, false);
+    struct ptbl *const pd = get_or_alloc_table(pdpt, i3, flags, false);
     if (!pd) {
         return false;
     }
-    struct ptbl *const pt = get_or_alloc_table(ctx, pd, i2, flags, true);
+    struct ptbl *const pt = get_or_alloc_table(pd, i2, flags, true);
     if (!pt) {
         return false;
     }
@@ -125,17 +126,16 @@ static bool map_4k(
     return true;
 }
 
-static bool map_2m(
-    const struct mapctx *ctx, struct ptbl *ptbl, virt_addr_t va, phys_addr_t pa, pte_t flags) {
+static bool map_2m(struct ptbl *ptbl, virt_addr_t va, phys_addr_t pa, pte_t flags) {
     const size_t i4 = (va >> 39) & 0x1ffu;
     const size_t i3 = (va >> 30) & 0x1ffu;
     const size_t i2 = (va >> 21) & 0x1ffu;
 
-    struct ptbl *const pdpt = get_or_alloc_table(ctx, ptbl, i4, flags, false);
+    struct ptbl *const pdpt = get_or_alloc_table(ptbl, i4, flags, false);
     if (!pdpt) {
         return false;
     }
-    struct ptbl *const pd = get_or_alloc_table(ctx, pdpt, i3, flags, false);
+    struct ptbl *const pd = get_or_alloc_table(pdpt, i3, flags, false);
     if (!pd) {
         return false;
     }
@@ -149,8 +149,8 @@ static bool map_2m(
     return true;
 }
 
-static virt_addr_t map_range(const struct mapctx *ctx, struct ptbl *ptbl, virt_addr_t va,
-    phys_addr_t pa_begin, phys_addr_t pa_end, pte_t flags) {
+static virt_addr_t map_range(
+    struct ptbl *ptbl, virt_addr_t va, phys_addr_t pa_begin, phys_addr_t pa_end, pte_t flags) {
     kassert(pa_end > pa_begin);
     kassert(va % PAGE_SIZE == 0);
 
@@ -168,14 +168,14 @@ static virt_addr_t map_range(const struct mapctx *ctx, struct ptbl *ptbl, virt_a
             && ((pa_cur & (HUGE_PAGE_SIZE - 1)) == 0);
 
         if (can_use_huge) {
-            if (!map_2m(ctx, ptbl, va_cur, pa_cur, flags)) {
+            if (!map_2m(ptbl, va_cur, pa_cur, flags)) {
                 goto err;
             }
             va_cur += HUGE_PAGE_SIZE;
             pa_cur += HUGE_PAGE_SIZE;
             len -= HUGE_PAGE_SIZE;
         } else {
-            if (!map_4k(ctx, ptbl, va_cur, pa_cur, flags)) {
+            if (!map_4k(ptbl, va_cur, pa_cur, flags)) {
                 goto err;
             }
             va_cur += PAGE_SIZE;
@@ -192,7 +192,12 @@ err:
     panic("map_range()");
 }
 
-static void do_direct_map(struct mapctx *ctx, struct ptbl *ptbl) {
+virt_addr_t ptbl_map(
+    struct ptbl *ptbl, virt_addr_t va, phys_addr_t pa_begin, phys_addr_t pa_end, pte_t flags) {
+    return map_range(ptbl, va, pa_begin, pa_end, flags);
+}
+
+static void do_direct_map(struct ptbl *ptbl) {
     const struct mmap *const mmap = mmap_get();
     for (size_t i = 0; i < mmap->length; i++) {
         const struct mmap_entry *const entry = &mmap->entries[i];
@@ -212,7 +217,7 @@ static void do_direct_map(struct mapctx *ctx, struct ptbl *ptbl) {
         const virt_addr_t va_end = va_begin + (pa_end - pa_begin);
 
         if (va_begin < DIRECT_MAP_START_VIRT || va_begin >= DIRECT_MAP_END_VIRT) {
-            kerror("mm: too much lowmem: [%#" PRIphys "x, %#" PRIphys "x)", pa_begin, pa_end);
+            kerror("mm: too much lowmem: [0x%" PRIphys ", 0x%" PRIphys ")", pa_begin, pa_end);
             break;
         }
 
@@ -221,15 +226,16 @@ static void do_direct_map(struct mapctx *ctx, struct ptbl *ptbl) {
             pa_end = DIRECT_MAP_END_VIRT - DIRECT_MAP_START_VIRT;
         }
 
-        map_range(ctx, ptbl, va_begin, pa_begin, pa_end, PTE_FLAG_PRESENT | PTE_FLAG_WRITABLE);
-        mmap_extend_tmpalloc(ctx->mut, pa_end);
+        map_range(ptbl, va_begin, pa_begin, pa_end, PTE_FLAG_PRESENT | PTE_FLAG_WRITABLE);
+        mmap_extend_tmpalloc(g_mmap_mut, pa_end);
     }
 }
 
 void mm_kptbl_init(struct mmap_mut *mut) {
-    struct mapctx ctx = { .mut = mut, .is_direct_ready = false };
+    g_mmap_mut = mut;
+    g_is_direct_ready = false;
 
-    const phys_addr_t pml4_pa = allocate_page(&ctx);
+    const phys_addr_t pml4_pa = allocate_page();
     if (pml4_pa == 0) {
         panic("mm: cannot initialize page");
     }
@@ -239,7 +245,7 @@ void mm_kptbl_init(struct mmap_mut *mut) {
 
     // higher half kernel area pdpts
     for (unsigned i = 0; i < PAGETABLE_LENGTH / 2; i++) {
-        const phys_addr_t pdpt_pa = allocate_page(&ctx);
+        const phys_addr_t pdpt_pa = allocate_page();
         if (pdpt_pa == 0) {
             panic("mm: cannot initialize page");
         }
@@ -251,26 +257,30 @@ void mm_kptbl_init(struct mmap_mut *mut) {
 
     // kernel image
     virt_addr_t va = KERNEL_START_VIRT;
-    va = map_range(&ctx, ptbl, va, (phys_addr_t)__kernel_start_lma, (phys_addr_t)__rodata_end_lma,
-        PTE_FLAG_PRESENT);
-    va = map_range(&ctx, ptbl, va, (phys_addr_t)__rodata_end_lma, (phys_addr_t)__before_stack_lba,
+    va = map_range(
+        ptbl, va, (phys_addr_t)__kernel_start_lma, (phys_addr_t)__rodata_end_lma, PTE_FLAG_PRESENT);
+    va = map_range(ptbl, va, (phys_addr_t)__rodata_end_lma, (phys_addr_t)__before_stack_lba,
         PTE_FLAG_PRESENT | PTE_FLAG_WRITABLE);
-    map_range(&ctx, ptbl, KSTACK_START_VIRT, (phys_addr_t)__stack_bottom_lma,
+    map_range(ptbl, KSTACK_START_VIRT, (phys_addr_t)__stack_bottom_lma,
         (phys_addr_t)__kernel_end_lma, PTE_FLAG_PRESENT | PTE_FLAG_WRITABLE);
 
     // direct map (early)
-    map_range(&ctx, ptbl, DIRECT_MAP_START_VIRT, 0, EARLYMAP_END_PHYS,
-        PTE_FLAG_PRESENT | PTE_FLAG_WRITABLE);
+    map_range(
+        ptbl, DIRECT_MAP_START_VIRT, 0, EARLYMAP_END_PHYS, PTE_FLAG_PRESENT | PTE_FLAG_WRITABLE);
 
     // update cr3
     // old ptbl points in bootstrap map, which is invalid from now.
     write_cr3(pml4_pa);
     ptbl = (struct ptbl *)phys_to_virt_direct(pml4_pa);
     g_kptbl = ptbl;
-    ctx.is_direct_ready = true;
+    g_is_direct_ready = true;
 
     // remaining direct map
-    do_direct_map(&ctx, ptbl);
+    do_direct_map(ptbl);
+}
+
+void mm_kptbl_finalize_tmpalloc(void) {
+    g_mmap_mut = NULL;
 }
 
 struct ptbl *mm_kptbl_get(void) {
@@ -334,7 +344,7 @@ static void print_pagetable_recur(
                 virt_addr_t v_raw = (va << 9 | (virt_addr_t)leaf_begin) << shifts[depth];
                 virt_addr_t v_ext = v_raw & sign ? v_raw | sign : v_raw;
 
-                ktrivia("%s %#018" PRIvirt "-%#018" PRIvirt " to %#" PRIphys "-%#" PRIphys ": ",
+                ktrivia("%s 0x%016" PRIvirt "-0x%016" PRIvirt " to 0x%" PRIphys "-0x%" PRIphys ": ",
                     names[depth], v_ext, v_ext + len, pa, pa + len);
                 print_pte_flags(prev_flags);
                 ktrivia("\n");
@@ -354,7 +364,7 @@ static void print_pagetable_recur(
         pte_t entry = table->entries[idx];
         phys_addr_t pa = entry & PTE_MASK_ADDR;
 
-        ktrivia("%s %#7x to %#" PRIphys ": ", names[depth], idx, pa);
+        ktrivia("%s %#7x to 0x%" PRIphys ": ", names[depth], idx, pa);
         print_pte_flags(entry);
         ktrivia("\n");
 

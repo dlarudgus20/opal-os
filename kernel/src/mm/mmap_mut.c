@@ -50,22 +50,27 @@ static int entry_cmp_end(const void *a, const void *b) {
     return (*key > end) - (*key < end);
 }
 
-bool mmap_find_usable(struct mmap_mut *mmap, struct memrange range, phys_addr_t *out) {
-    const phys_addr_t key = range.begin + 1;
+bool mmap_find_usable(struct mmap_mut *mmap, struct memrange *range) {
+    const struct memrange requested = *range;
+
+    const phys_addr_t key = requested.begin + 1;
     struct mmap_entry *const first_entry =
         binary_search(&key, mmap->entries, mmap->length, sizeof(*mmap->entries), entry_cmp_end);
+
     uint32_t index = first_entry - mmap->entries;
 
     for (; index < mmap->length; index++) {
         const struct mmap_entry entry = mmap->entries[index];
-        if (range.end != 0 && entry.range.begin >= range.end) {
-            return 0;
+        if (requested.end != 0 && entry.range.begin >= requested.end) {
+            return false;
         }
         if (entry.type != MMAP_ENTRY_USABLE) {
             continue;
         }
-        *out = MAX(entry.range.begin, range.begin);
-        return true;
+
+        if (memrange_intersection(requested, entry.range, range)) {
+            return true;
+        }
     }
     return false;
 }
@@ -305,24 +310,29 @@ static bool overwrite_usable(
     return true;
 }
 
-bool mmap_tmpalloc_page(struct mmap_mut *mmap, phys_addr_t *out) {
-    phys_addr_t addr;
-    if (!mmap_find_usable(mmap, mmap->tmpalloc_range, &addr)) {
-        return false;
+size_t mmap_tmpalloc_pages(struct mmap_mut *mmap, size_t count, phys_addr_t *out) {
+    kassert(count > 0);
+
+    struct memrange usable = mmap->tmpalloc_range;
+    if (!mmap_find_usable(mmap, &usable)) {
+        return 0;
     }
 
-    phys_addr_t end = addr + PAGE_SIZE;
-    if (end < addr) {
+    size_t pages = (usable.end - usable.begin) / PAGE_SIZE;
+    pages = MIN(pages, count);
+
+    phys_addr_t end = usable.begin + pages * PAGE_SIZE;
+    if (end < usable.begin) {
         end = 0;
     }
 
-    struct memrange page = { .begin = addr, .end = end };
-    if (!mmap_add_entry(mmap, page, MMAP_ENTRY_TMPALLOC)) {
-        return false;
+    struct memrange alloc = { .begin = usable.begin, .end = end };
+    if (!mmap_add_entry(mmap, alloc, MMAP_ENTRY_TMPALLOC)) {
+        return 0;
     }
 
-    *out = addr;
-    return true;
+    *out = alloc.begin;
+    return pages;
 }
 
 bool mmap_extend_tmpalloc(struct mmap_mut *mmap, phys_addr_t new_end) {

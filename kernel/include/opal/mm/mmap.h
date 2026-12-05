@@ -35,10 +35,12 @@ struct mmap_mut {
 const struct mmap *mmap_get(void);
 
 // mmap_mut.c
-[[nodiscard]] bool mmap_find_usable(struct mmap_mut *mmap, struct memrange range, phys_addr_t *out);
+
+[[nodiscard]] bool mmap_find_usable(struct mmap_mut *mmap, struct memrange *range);
 [[nodiscard]] bool mmap_add_entry(
     struct mmap_mut *mmap, struct memrange to_insert, mmap_entry_type_t type);
-[[nodiscard]] bool mmap_tmpalloc_page(struct mmap_mut *mmap, phys_addr_t *out);
+
+[[nodiscard]] size_t mmap_tmpalloc_pages(struct mmap_mut *mmap, size_t count, phys_addr_t *out);
 bool mmap_extend_tmpalloc(struct mmap_mut *mmap, phys_addr_t new_end);
 
 #endif

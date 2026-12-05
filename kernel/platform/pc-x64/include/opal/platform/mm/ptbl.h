@@ -17,6 +17,7 @@ typedef uint64_t pte_t;
 #define PTE_FLAG_NO_EXECUTE     (1ul << 63)
 #define PTE_MASK_ADDR           0x000ffffffffff000ul
 
+#define PTBL_KERNEL     PTE_FLAG_PRESENT
 #define PTBL_USER       (PTE_FLAG_PRESENT | PTE_FLAG_USER)
 #define PTBL_WRITABLE   PTE_FLAG_WRITABLE
 
@@ -29,8 +30,13 @@ struct ptbl {
 struct mmap_mut;
 
 void mm_kptbl_init(struct mmap_mut *mut);
+void mm_kptbl_finalize_tmpalloc(void);
+
 [[nodiscard]] struct ptbl *mm_kptbl_get(void);
 
 void mm_kptbl_print(void);
+
+virt_addr_t ptbl_map(
+    struct ptbl *ptbl, virt_addr_t va, phys_addr_t pa_begin, phys_addr_t pa_end, pte_t flags);
 
 #endif

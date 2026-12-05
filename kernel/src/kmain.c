@@ -8,6 +8,7 @@
 #include <opal/platform/platform.h>
 
 #include <opal/mm/mmap.h>
+#include <opal/mm/page.h>
 #include <opal/platform/boot/bootinfo.h>
 #include <opal/platform/mm/ptbl.h>
 
@@ -17,10 +18,10 @@ static void print_boot_mmap(const struct bootinfo_mmap *mmap) {
         const struct bootinfo_mmap_entry *entry = &mmap->entries[i];
 
         if (entry->addr <= entry->addr + entry->len) {
-            kinfo(" [%#018" PRIphys ", %#018" PRIphys ") %s", entry->addr, entry->addr + entry->len,
+            kinfo(" [0x%016" PRIphys ", 0x%016" PRIphys ") %s", entry->addr, entry->addr + entry->len,
                 bootinfo_mmap_entry_type_str(entry->type));
         } else {
-            kinfo(" [%#018" PRIphys ", %#018" PRIphys "] %s", entry->addr, PHYS_ADDR_MAX,
+            kinfo(" [0x%016" PRIphys ", 0x%016" PRIphys "] %s", entry->addr, PHYS_ADDR_MAX,
                 bootinfo_mmap_entry_type_str(entry->type));
         }
     }
@@ -32,10 +33,10 @@ static void print_mmap(const struct mmap *mmap) {
         const struct mmap_entry *entry = &mmap->entries[i];
 
         if (entry->range.end != 0) {
-            kinfo(" [%#018" PRIphys ", %#018" PRIphys ") %s", entry->range.begin, entry->range.end,
+            kinfo(" [0x%016" PRIphys ", 0x%016" PRIphys ") %s", entry->range.begin, entry->range.end,
                 mmap_entry_type_str(entry->type));
         } else {
-            kinfo(" [%#018" PRIphys ", %#018" PRIphys "] %s", entry->range.begin, PHYS_ADDR_MAX,
+            kinfo(" [0x%016" PRIphys ", 0x%016" PRIphys "] %s", entry->range.begin, PHYS_ADDR_MAX,
                 mmap_entry_type_str(entry->type));
         }
     }
@@ -49,7 +50,7 @@ void kmain(void) {
 
     print_boot_mmap(bootinfo_get_mmap());
     print_mmap(mmap_get());
-    mm_kptbl_print();
+    mm_pages_print_all();
 
     test_run();
 
