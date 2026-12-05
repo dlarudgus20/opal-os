@@ -222,6 +222,7 @@ static void do_direct_map(struct mapctx *ctx, struct ptbl *ptbl) {
         }
 
         map_range(ctx, ptbl, va_begin, pa_begin, pa_end, PTE_FLAG_PRESENT | PTE_FLAG_WRITABLE);
+        mmap_extend_tmpalloc(ctx->mut, pa_end);
     }
 }
 

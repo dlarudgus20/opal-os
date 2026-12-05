@@ -324,3 +324,12 @@ bool mmap_tmpalloc_page(struct mmap_mut *mmap, phys_addr_t *out) {
     *out = addr;
     return true;
 }
+
+bool mmap_extend_tmpalloc(struct mmap_mut *mmap, phys_addr_t new_end) {
+    const phys_addr_t old = mmap->tmpalloc_range.end;
+    if (old == new_end || old == 0 || old >= new_end) {
+        return false;
+    }
+    mmap->tmpalloc_range.end = new_end;
+    return true;
+}

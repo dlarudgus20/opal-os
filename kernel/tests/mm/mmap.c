@@ -55,6 +55,53 @@ DEFINE_TEST(mm_tmpalloc_sequential_pages) {
     TEST_EXPECT_EQ(10 * PAGE_SIZE, entries[2].range.end);
 }
 
+DEFINE_TEST(mm_tmpalloc_exhaustion_compacts_map) {
+    const phys_addr_t high_a = 0x40000000;
+    const phys_addr_t high_b = 0x80000000;
+    struct mmap_entry entries[MAX_MMAP_ENTRIES] = {
+        { .range = { 6 * PAGE_SIZE, 7 * PAGE_SIZE }, .type = MMAP_ENTRY_TMPALLOC },
+        { .range = { 7 * PAGE_SIZE, 9 * PAGE_SIZE }, .type = MMAP_ENTRY_USABLE },
+        { .range = { high_a, high_a + PAGE_SIZE }, .type = MMAP_ENTRY_USABLE },
+        { .range = { high_b, high_b + PAGE_SIZE }, .type = MMAP_ENTRY_USABLE },
+    };
+    struct mmap_mut map = { .entries = entries, .length = 4, .tmpalloc_range = pages(7, 9) };
+    phys_addr_t addr;
+
+    TEST_ASSERT_TRUE(mmap_tmpalloc_page(&map, &addr));
+    TEST_EXPECT_EQ(7 * PAGE_SIZE, addr);
+    TEST_ASSERT_TRUE(mmap_tmpalloc_page(&map, &addr));
+    TEST_EXPECT_EQ(8 * PAGE_SIZE, addr);
+    TEST_EXPECT_FALSE(mmap_tmpalloc_page(&map, &addr));
+
+    TEST_ASSERT_EQ(3, map.length);
+    TEST_EXPECT_EQ(MMAP_ENTRY_TMPALLOC, entries[0].type);
+    TEST_EXPECT_EQ(9 * PAGE_SIZE, entries[0].range.end);
+    TEST_EXPECT_EQ(high_a, entries[1].range.begin);
+    TEST_EXPECT_EQ(high_b, entries[2].range.begin);
+}
+
+DEFINE_TEST(mm_tmpalloc_extension_skips_gap) {
+    struct mmap_entry entries[MAX_MMAP_ENTRIES] = {
+        { .range = { PAGE_SIZE, 2 * PAGE_SIZE }, .type = MMAP_ENTRY_USABLE },
+        { .range = { 5 * PAGE_SIZE, 7 * PAGE_SIZE }, .type = MMAP_ENTRY_USABLE },
+    };
+    struct mmap_mut map = { .entries = entries, .length = 2, .tmpalloc_range = pages(1, 2) };
+    phys_addr_t addr;
+
+    TEST_ASSERT_TRUE(mmap_tmpalloc_page(&map, &addr));
+    TEST_EXPECT_EQ(PAGE_SIZE, addr);
+    TEST_EXPECT_FALSE(mmap_tmpalloc_page(&map, &addr));
+
+    TEST_ASSERT_TRUE(mmap_extend_tmpalloc(&map, 7 * PAGE_SIZE));
+    TEST_ASSERT_TRUE(mmap_tmpalloc_page(&map, &addr));
+    TEST_EXPECT_EQ(5 * PAGE_SIZE, addr);
+    TEST_ASSERT_TRUE(mmap_tmpalloc_page(&map, &addr));
+    TEST_EXPECT_EQ(6 * PAGE_SIZE, addr);
+    TEST_EXPECT_FALSE(mmap_tmpalloc_page(&map, &addr));
+    TEST_EXPECT_FALSE(mmap_extend_tmpalloc(&map, 6 * PAGE_SIZE));
+    TEST_EXPECT_EQ(7 * PAGE_SIZE, map.tmpalloc_range.end);
+}
+
 DEFINE_TEST(mm_mmap_same_type_insert_keeps_tail) {
     struct mmap_entry entries[MAX_MMAP_ENTRIES] = {
         { .range = { PAGE_SIZE, 5 * PAGE_SIZE }, .type = MMAP_ENTRY_USABLE },
