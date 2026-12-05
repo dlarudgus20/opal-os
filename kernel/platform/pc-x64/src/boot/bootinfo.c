@@ -17,9 +17,9 @@
 
 static const struct bootinfo_memlayout_entry g_memlayout_reserved_areas[] = {
     // low 1MB
-    { .begin = 0x00000000, .end = 0x00100000 },
+    { .start = 0x00000000, .end = 0x00100000 },
     // kernel image
-    { .begin = (phys_addr_t)__kernel_start_lma, .end = (phys_addr_t)__kernel_end_lma },
+    { .start = (phys_addr_t)__kernel_start_lma, .end = (phys_addr_t)__kernel_end_lma },
 };
 
 static const struct bootinfo_memlayout g_memlayout = {
@@ -61,7 +61,7 @@ static void parse_mb2_module(const struct mb_tag_module *module) {
 
     struct bootinfo_module *out = &g_module_entries[g_modules.len++];
 
-    out->begin = module->mod_start;
+    out->start = module->mod_start;
     out->end = module->mod_end;
 
     const size_t maxsz = module->tag.size - offsetof(struct mb_tag_module, cmdline);

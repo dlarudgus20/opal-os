@@ -37,11 +37,11 @@ DEFINE_TEST(mm_ptbl_direct_map_covers_mmap) {
 
     for (uint32_t i = 0; i < map->length; i++) {
         const struct memrange range = map->entries[i].range;
-        if (range.begin >= limit) {
+        if (range.start >= limit) {
             continue;
         }
         const phys_addr_t end = range.end == 0 || range.end > limit ? limit : range.end;
-        TEST_EXPECT_TRUE(direct_map_points_to(range.begin));
+        TEST_EXPECT_TRUE(direct_map_points_to(range.start));
         TEST_EXPECT_TRUE(direct_map_points_to(end - PAGE_SIZE));
     }
 }

@@ -59,7 +59,7 @@ struct mmap_mut *mmap_create_mut(void) {
         const struct bootinfo_memlayout_entry *reserved = &memlayout->reserved_areas[i];
 
         struct memrange range;
-        if (!memrange_containing_page(reserved->begin, reserved->end, &range)) {
+        if (!memrange_containing_page(reserved->start, reserved->end, &range)) {
             continue;
         }
 

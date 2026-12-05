@@ -9,7 +9,7 @@
 #define PFN_MAX (1ul << (PHYS_WIDTH - PAGE_BITWIDTH))
 
 struct pfn_range {
-    pfn_t begin;
+    pfn_t start;
     pfn_t end;
 };
 
@@ -23,11 +23,11 @@ static bool calc_pfn_range(struct memrange range, struct pfn_range *out) {
         end = direct_end_pa;
     }
 
-    if (range.begin >= end) {
+    if (range.start >= end) {
         return false;
     }
 
-    out->begin = range.begin / PAGE_SIZE;
+    out->start = range.start / PAGE_SIZE;
     out->end = end / PAGE_SIZE;
     return true;
 }
@@ -67,7 +67,7 @@ static void initialize_pages(struct pfn_range pfn, mmap_entry_type_t memtype) {
     const page_flags_t flags = memtype == MMAP_ENTRY_USABLE ? 0 : PAGE_FLAG_RESERVED;
 
     struct page *const base = (struct page *)PAGES_START_VIRT;
-    for (pfn_t i = pfn.begin; i < pfn.end; i++) {
+    for (pfn_t i = pfn.start; i < pfn.end; i++) {
         base[i] = (struct page){
             .flags = flags,
             .refcount = 0,
@@ -90,14 +90,14 @@ void mm_pages_init(struct mmap_mut *mut) {
             break;
         }
 
-        const virt_addr_t bytes_begin = pfn.begin * sizeof(struct page);
+        const virt_addr_t bytes_start = pfn.start * sizeof(struct page);
         const virt_addr_t bytes_end = pfn.end * sizeof(struct page);
 
-        const virt_addr_t page_begin = bytes_begin / PAGE_SIZE;
+        const virt_addr_t page_start = bytes_start / PAGE_SIZE;
         const virt_addr_t page_end = (bytes_end + PAGE_SIZE - 1) / PAGE_SIZE;
 
-        const virt_addr_t va = PAGES_START_VIRT + page_begin * PAGE_SIZE;
-        allocated_end = allocate_pages(mut, va, page_end - page_begin, allocated_end);
+        const virt_addr_t va = PAGES_START_VIRT + page_start * PAGE_SIZE;
+        allocated_end = allocate_pages(mut, va, page_end - page_start, allocated_end);
     }
 
     // initialize with modified mmap_mut
@@ -134,7 +134,7 @@ bool pfn_is_valid(pfn_t pfn) {
             break;
         }
 
-        if (pfn < pfn_range.begin) {
+        if (pfn < pfn_range.start) {
             return false;
         } else if (pfn < pfn_range.end) {
             return true;
@@ -211,7 +211,7 @@ void mm_pages_print_all(void) {
             break;
         }
 
-        for (pfn_t pfn = pfn_range.begin; pfn < pfn_range.end; pfn++) {
+        for (pfn_t pfn = pfn_range.start; pfn < pfn_range.end; pfn++) {
             struct page *page = pfn_to_page(pfn);
             if (!prev) {
                 prev = page;

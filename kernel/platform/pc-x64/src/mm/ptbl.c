@@ -150,8 +150,8 @@ static bool map_2m(struct ptbl *ptbl, virt_addr_t va, phys_addr_t pa, pte_t flag
 }
 
 static virt_addr_t map_range(
-    struct ptbl *ptbl, virt_addr_t va, phys_addr_t pa_begin, phys_addr_t pa_end, pte_t flags) {
-    kassert(pa_end > pa_begin);
+    struct ptbl *ptbl, virt_addr_t va, phys_addr_t pa_start, phys_addr_t pa_end, pte_t flags) {
+    kassert(pa_end > pa_start);
     kassert(va % PAGE_SIZE == 0);
 
     if (va == 0) {
@@ -159,8 +159,8 @@ static virt_addr_t map_range(
     }
 
     virt_addr_t va_cur = va;
-    phys_addr_t pa_cur = pa_begin;
-    phys_addr_t len = pa_end - pa_begin;
+    phys_addr_t pa_cur = pa_start;
+    phys_addr_t len = pa_end - pa_start;
     kassert(len % PAGE_SIZE == 0);
 
     while (len > 0) {
@@ -193,8 +193,8 @@ err:
 }
 
 virt_addr_t ptbl_map(
-    struct ptbl *ptbl, virt_addr_t va, phys_addr_t pa_begin, phys_addr_t pa_end, pte_t flags) {
-    return map_range(ptbl, va, pa_begin, pa_end, flags);
+    struct ptbl *ptbl, virt_addr_t va, phys_addr_t pa_start, phys_addr_t pa_end, pte_t flags) {
+    return map_range(ptbl, va, pa_start, pa_end, flags);
 }
 
 static void do_direct_map(struct ptbl *ptbl) {
@@ -202,31 +202,31 @@ static void do_direct_map(struct ptbl *ptbl) {
     for (size_t i = 0; i < mmap->length; i++) {
         const struct mmap_entry *const entry = &mmap->entries[i];
 
-        phys_addr_t pa_begin = entry->range.begin;
+        phys_addr_t pa_start = entry->range.start;
         phys_size_t pa_end = entry->range.end;
 
         if (pa_end != 0 && pa_end <= EARLYMAP_END_PHYS) {
             continue;
         }
 
-        if (pa_begin < EARLYMAP_END_PHYS) {
-            pa_begin = EARLYMAP_END_PHYS;
+        if (pa_start < EARLYMAP_END_PHYS) {
+            pa_start = EARLYMAP_END_PHYS;
         }
 
-        const virt_addr_t va_begin = DIRECT_MAP_START_VIRT + pa_begin;
-        const virt_addr_t va_end = va_begin + (pa_end - pa_begin);
+        const virt_addr_t va_start = DIRECT_MAP_START_VIRT + pa_start;
+        const virt_addr_t va_end = va_start + (pa_end - pa_start);
 
-        if (va_begin < DIRECT_MAP_START_VIRT || va_begin >= DIRECT_MAP_END_VIRT) {
-            kerror("mm: too much lowmem: [0x%" PRIphys ", 0x%" PRIphys ")", pa_begin, pa_end);
+        if (va_start < DIRECT_MAP_START_VIRT || va_start >= DIRECT_MAP_END_VIRT) {
+            kerror("mm: too much lowmem: [0x%" PRIphys ", 0x%" PRIphys ")", pa_start, pa_end);
             break;
         }
 
-        if (va_end < va_begin || va_end > DIRECT_MAP_END_VIRT) {
+        if (va_end < va_start || va_end > DIRECT_MAP_END_VIRT) {
             // the maximum physical address of the endpoint of direct map
             pa_end = DIRECT_MAP_END_VIRT - DIRECT_MAP_START_VIRT;
         }
 
-        map_range(ptbl, va_begin, pa_begin, pa_end, PTE_FLAG_PRESENT | PTE_FLAG_WRITABLE);
+        map_range(ptbl, va_start, pa_start, pa_end, PTE_FLAG_PRESENT | PTE_FLAG_WRITABLE);
         mmap_extend_tmpalloc(g_mmap_mut, pa_end);
     }
 }

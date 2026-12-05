@@ -165,7 +165,7 @@ void kargs_init(void) {
 
     kinfo("boot args: %s", bootinfo_get_cmdline());
     if (g_kargs.start) {
-        kinfo(" start: [0x%016" PRIphys ", 0x%016" PRIphys ") %s", g_kargs.start->begin,
+        kinfo(" start: [0x%016" PRIphys ", 0x%016" PRIphys ") %s", g_kargs.start->start,
             g_kargs.start->end, g_kargs.start->name);
     } else {
         kinfo(" start: (null)");

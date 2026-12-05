@@ -17,7 +17,7 @@ enum {
 };
 
 struct bootinfo_memlayout_entry {
-    phys_addr_t begin;
+    phys_addr_t start;
     phys_addr_t end;
 };
 
@@ -46,7 +46,7 @@ struct bootinfo_fb {
 };
 
 struct bootinfo_module {
-    phys_addr_t begin;
+    phys_addr_t start;
     phys_addr_t end;
     char name[MAX_BOOT_MODULE_NAME];
 };
