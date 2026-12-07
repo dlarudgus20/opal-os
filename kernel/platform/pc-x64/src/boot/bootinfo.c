@@ -38,7 +38,7 @@ static char g_cmdline[MAX_BOOT_CMDLINE];
 static struct bootinfo_module g_module_entries[MAX_MODULE_ENTRIES];
 static struct bootinfo_module_list g_modules = {
     .modules = g_module_entries,
-    .len = 0,
+    .length = 0,
 };
 
 static struct bootinfo_fb g_fbinfo;
@@ -54,15 +54,16 @@ static void parse_mb2_cmdline(const struct mb_tag_string *strtag) {
 }
 
 static void parse_mb2_module(const struct mb_tag_module *module) {
-    if (g_modules.len >= MAX_MODULE_ENTRIES) {
+    if (g_modules.length >= MAX_MODULE_ENTRIES) {
         kerror("multiboot: too many modules; some modules are ignored");
         return;
     }
 
-    struct bootinfo_module *out = &g_module_entries[g_modules.len++];
+    struct bootinfo_module *out = &g_module_entries[g_modules.length++];
 
     out->start = module->mod_start;
     out->end = module->mod_end;
+    out->loaded = false;
 
     const size_t maxsz = module->tag.size - offsetof(struct mb_tag_module, cmdline);
     strsncpy(out->name, sizeof(out->name), module->cmdline, maxsz);
@@ -198,6 +199,33 @@ void bootinfo_init(void) {
     }
 
     parse_mb2_info(g_boot_mb2_info.addr);
+}
+
+static void kerror_module(struct bootinfo_module *module) {
+    kerror("multiboot: boot module is not properly placed. ([%#" PRIphys "x, %#" PRIphys "x) '%s')",
+        module->start, module->end, module->name);
+}
+
+void bootinfo_reserve_modules(struct mmap_mut *mut) {
+    for (uint32_t i = 0; i < g_modules.length; i++) {
+        struct bootinfo_module *const module = &g_module_entries[i];
+
+        if (module->start == module->end) {
+            continue;
+        }
+
+        struct memrange range;
+        if (!memrange_containing_page(module->start, module->end, &range)) {
+            kerror_module(module);
+            continue;
+        }
+        if (!mmap_add_entry(mut, range, MMAP_ENTRY_RESERVED)) {
+            kerror_module(module);
+            continue;
+        }
+
+        module->loaded = true;
+    }
 }
 
 const struct bootinfo_memlayout *bootinfo_get_memlayout(void) {

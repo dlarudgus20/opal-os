@@ -45,10 +45,10 @@ struct isr_stackframe_ec {
 };
 
 #define PRI_ISR_STACKFRAME \
-    "gs=%#06lx fs=%#06lx es=%#06lx ds=%#06lx " \
-    "r15=%#018lx r14=%#018lx r13=%#018lx r12=%#018lx r11=%#018lx r10=%#018lx r9=%#018lx r8=%#018lx " \
-    "rsi=%#018lx rdi=%#018lx rdx=%#018lx rcx=%#018lx rbx=%#018lx rax=%#018lx " \
-    "rbp=%#018lx rip=%#018lx cs=%#06lx rflags=%#010lx rsp=%#018lx ss=%#06lx"
+    "gs=0x%04lx fs=0x%04lx es=0x%04lx ds=0x%04lx " \
+    "r15=0x%016lx r14=0x%016lx r13=0x%016lx r12=0x%016lx r11=0x%016lx r10=0x%016lx r9=0x%016lx r8=0x%016lx " \
+    "rsi=0x%016lx rdi=0x%016lx rdx=0x%016lx rcx=0x%016lx rbx=0x%016lx rax=0x%016lx " \
+    "rbp=0x%016lx rip=0x%016lx cs=0x%04lx rflags=%#010lx rsp=0x%016lx ss=0x%04lx"
 
 #define ARG_ISR_STACKFRAME(frame) \
     frame->gs, frame->fs, frame->es, frame->ds, \

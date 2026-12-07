@@ -14,15 +14,18 @@ static struct buddy g_buddy;
 static spinlock_t g_buddy_lock;
 
 void mm_init(void) {
-    struct mmap_mut *mut = mmap_create_mut();
+    {
+        struct mmap_mut mut;
+        mmap_create_mut(&mut);
 
-    mm_kptbl_init(mut);
-    mm_pages_init(mut);
+        mm_kptbl_init(&mut);
+        mm_pages_init(&mut);
 
-    mm_kptbl_finalize_tmpalloc();
-    mmap_finalize_mut();
+        mm_kptbl_finalize_tmpalloc();
+        mmap_finalize_mut(&mut);
+    }
+
     buddy_create(&g_buddy, mmap_get());
-
     kmalloc_init();
 }
 

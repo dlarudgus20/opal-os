@@ -1,16 +1,13 @@
 #include <stddef.h>
 
 #include <kc/string.h>
+#include <kc/ctype.h>
 
 #include <opal/klog.h>
 #include <opal/kargs.h>
 #include <opal/platform/boot/bootinfo.h>
 
 static struct kargs g_kargs;
-
-static bool is_space(char ch) {
-    return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r';
-}
 
 static bool key_is(const char *key, size_t key_len, const char *lit) {
     const size_t lit_len = strlen(lit);
@@ -22,7 +19,7 @@ static bool key_is(const char *key, size_t key_len, const char *lit) {
 
 static void opt_initramfs(const char *name, size_t len) {
     const struct bootinfo_module_list *modules = bootinfo_get_modules();
-    for (uint32_t i = 0; i < modules->len; i++) {
+    for (uint32_t i = 0; i < modules->length; i++) {
         const struct bootinfo_module *module = &modules->modules[i];
         const size_t module_name_len = strnlen_s(module->name, MAX_BOOT_MODULE_NAME);
         if (module_name_len != len) {
@@ -56,7 +53,7 @@ static void parse(const char *args) {
 
     const char *p = args;
     while (*p) {
-        while (is_space(*p)) {
+        while (isspace(*p)) {
             p++;
         }
         if (*p == '\0') {
@@ -64,14 +61,14 @@ static void parse(const char *args) {
         }
 
         const char *key = p;
-        while (*p && !is_space(*p) && *p != '=') {
+        while (*p && !isspace(*p) && *p != '=') {
             p++;
         }
         const size_t key_len = (size_t)(p - key);
 
         if (key_len == 0 || *p != '=') {
             kwarn("kargs: malformed token near: %s", key);
-            while (*p && !is_space(*p)) {
+            while (*p && !isspace(*p)) {
                 p++;
             }
             continue;
@@ -106,7 +103,7 @@ static void parse(const char *args) {
                     } else {
                         if (value_len + 1 >= sizeof(decoded_value)) {
                             kwarn("kargs: quoted value too long");
-                            while (*p && !is_space(*p)) {
+                            while (*p && !isspace(*p)) {
                                 p++;
                             }
                             goto next_token;
@@ -122,7 +119,7 @@ static void parse(const char *args) {
 
                 if (value_len + 1 >= sizeof(decoded_value)) {
                     kwarn("kargs: quoted value too long");
-                    while (*p && !is_space(*p)) {
+                    while (*p && !isspace(*p)) {
                         p++;
                     }
                     goto next_token;
@@ -135,9 +132,9 @@ static void parse(const char *args) {
                 break;
             }
 
-            if (*p && !is_space(*p)) {
+            if (*p && !isspace(*p)) {
                 kwarn("kargs: malformed token after quoted value");
-                while (*p && !is_space(*p)) {
+                while (*p && !isspace(*p)) {
                     p++;
                 }
                 continue;
@@ -147,7 +144,7 @@ static void parse(const char *args) {
             value = decoded_value;
         } else {
             value = p;
-            while (*p && !is_space(*p)) {
+            while (*p && !isspace(*p)) {
                 p++;
             }
             value_len = (size_t)(p - value);

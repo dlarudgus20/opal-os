@@ -3,17 +3,16 @@
 `opal-os`는 `pc-x64` 타깃의 학습용 운영체제 프로젝트입니다.
 
 ## 개발 흐름
-- 커널 이미지 빌드 (`kernel.elf`, `kernel.sys`)
+- 서브프로젝트 빌드 (kernel, start 등)
 - ISO 생성 + QEMU 부팅
 - 커널 테스트(`make test`)
 
 ## 요구 도구
-- `make build`
+- `make` / `make build`
   - `make`, `nasm`
   - `x86_64-elf-*` 툴체인 (`gcc`, `objcopy`, `objdump`, `gcc-ar`, `gcc-nm`)
   - `python3` (`tools/` 스크립트 실행용)
 - `make iso`
-  - `cpio` (`initramfs` 생성용)
   - `grub-mkrescue`, `xorriso`, `mtools`
     - `grub-pc` for BIOS
     - `grub-efi-amd64` for UEFI
@@ -23,15 +22,19 @@
   - `qemu-img` (`qemu-utils`)
 
 ## 빠른 시작
-### 1) 커널 빌드
+### 1) 빌드
 ```bash
 make
 ```
+
+커널(`kernel.sys`)을 빌드합니다. `make -C kernel build`와 동일합니다.
 
 ### 2) ISO 생성
 ```bash
 make iso
 ```
+
+커널과 유저모드 프로그램을 포함하여 필요한 바이너리를 모두 빌드하고 부팅 iso를 만듭니다.
 
 ### 3) 실행
 ```bash

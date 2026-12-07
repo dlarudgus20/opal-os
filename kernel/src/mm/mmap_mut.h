@@ -3,7 +3,7 @@
 
 struct mmap_mut;
 
-[[nodiscard]] struct mmap_mut *mmap_create_mut(void);
-void mmap_finalize_mut(void);
+void mmap_create_mut(struct mmap_mut *mut);
+void mmap_finalize_mut(struct mmap_mut *mut);
 
 #endif

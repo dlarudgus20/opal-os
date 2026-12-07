@@ -7,7 +7,7 @@
 | 명령 | 동작 |
 | --- | --- |
 | `make`, `make build` | `kernel/`에서 `kernel.elf`와 `kernel.sys`를 빌드합니다. |
-| `make iso` | `kernel.sys`와 `grub.cfg`를 담은 GRUB 부팅 ISO를 생성합니다. |
+| `make iso` | 필요한 서브프로젝트를 모두 빌드하고, GRUB 부팅 ISO를 생성합니다. |
 | `make run` | ISO를 갱신한 뒤 QEMU를 실행합니다. |
 | `make test` | `TEST=1`로 `run`을 호출해 QEMU에서 커널 테스트를 실행합니다. |
 | `make disk-images` | QEMU에 연결할 qcow2 디스크 이미지 세 개를 생성합니다. |
@@ -33,15 +33,15 @@
 
 ### 1.1 ISO 생성 경로
 
-`make iso`는 `kernel.sys`, `iso/boot/grub/grub.cfg`, 루트 Makefile을 ISO의 의존성으로 사용합니다. `kernel.sys`의 갱신 여부는 커널 서브 Make가 판단합니다.
+`make iso`는 GRUB 부팅 ISO를 빌드합니다. 이는 `kernel.sys`, `start.elf`, `iso/boot/grub/grub.cfg`, 루트 Makefile에 의존합니다. `kernel.sys`와 `start.elf`는 각각 `kernel/`과 `start/`의 서브 Make가 빌드합니다.
 
-ISO를 다시 생성할 때는 다음 순서로 작업합니다.
+ISO 빌드 동작:
 
 1. `$(BUILD_DIR)/iso/`를 비우고 `boot/grub/` 디렉터리를 준비합니다.
-2. `grub.cfg`를 `boot/grub/grub.cfg`에, `kernel.sys`를 `boot/kernel.sys`에 복사합니다.
+2. `grub.cfg`를 `boot/grub/grub.cfg`에, `kernel.sys`를 `boot/kernel.sys`에, `start.elf`를 `boot/start.elf`에 복사합니다.
 3. `grub-mkrescue`로 `$(BUILD_DIR)/opal-os.iso`를 생성합니다.
 
-복사 대상은 루트 Makefile에 명시되어 있습니다. ISO에 파일을 추가할 때는 해당 파일을 ISO 타깃의 의존성과 복사 규칙에 함께 등록합니다. GRUB은 `multiboot2 /boot/kernel.sys`로 커널을 실행합니다. [GRUB 설정](../iso/boot/grub/grub.cfg)
+복사 대상은 루트 Makefile에 명시되어 있습니다. ISO에 파일을 추가할 때는 해당 파일을 ISO 타깃의 의존성과 복사 규칙에 함께 등록합니다. GRUB은 `multiboot2 /boot/kernel.sys`로 커널을 실행하고 `module2 /boot/start.elf start`로 시작 프로그램을 부트 모듈에 싣습니다. [GRUB 설정](../iso/boot/grub/grub.cfg)
 
 ### 1.2 디스크 이미지 생성과 연결
 

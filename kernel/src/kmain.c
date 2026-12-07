@@ -7,37 +7,80 @@
 #include <opal/platform/asm.h>
 #include <opal/platform/platform.h>
 
+#include <kc/stdio.h>
+#include <kc/string.h>
+
 #include <opal/mm/mmap.h>
 #include <opal/mm/page.h>
 #include <opal/platform/boot/bootinfo.h>
 #include <opal/platform/mm/ptbl.h>
 
-static void print_boot_mmap(const struct bootinfo_mmap *mmap) {
+static void print_boot_mmap(void) {
+    const struct bootinfo_mmap *const mmap = bootinfo_get_mmap();
+
     kinfo("e820 map:");
     for (uint32_t i = 0; i < mmap->length; i++) {
-        const struct bootinfo_mmap_entry *entry = &mmap->entries[i];
+        const struct bootinfo_mmap_entry entry = mmap->entries[i];
 
-        if (entry->addr <= entry->addr + entry->len) {
-            kinfo(" [0x%016" PRIphys ", 0x%016" PRIphys ") %s", entry->addr,
-                entry->addr + entry->len, bootinfo_mmap_entry_type_str(entry->type));
+        if (entry.addr <= entry.addr + entry.len) {
+            kinfo(" [%#18" PRIphys ", %#18" PRIphys ") %s", entry.addr, entry.addr + entry.len,
+                bootinfo_mmap_entry_type_str(entry.type));
         } else {
-            kinfo(" [0x%016" PRIphys ", 0x%016" PRIphys "] %s", entry->addr, PHYS_ADDR_MAX,
-                bootinfo_mmap_entry_type_str(entry->type));
+            kinfo(" [%#18" PRIphys ", %#18" PRIphys "] %s", entry.addr, PHYS_ADDR_MAX,
+                bootinfo_mmap_entry_type_str(entry.type));
         }
     }
 }
 
-static void print_mmap(const struct mmap *mmap) {
+static void print_mmap(void) {
+    const struct mmap *const mmap = mmap_get();
+
     kinfo("memory map:");
     for (uint32_t i = 0; i < mmap->length; i++) {
-        const struct mmap_entry *entry = &mmap->entries[i];
+        const struct mmap_entry entry = mmap->entries[i];
 
-        if (entry->range.end != 0) {
-            kinfo(" [0x%016" PRIphys ", 0x%016" PRIphys ") %s", entry->range.start,
-                entry->range.end, mmap_entry_type_str(entry->type));
+        if (entry.range.end != 0) {
+            kinfo(" [%#18" PRIphys ", %#18" PRIphys ") %s", entry.range.start, entry.range.end,
+                mmap_entry_type_str(entry.type));
         } else {
-            kinfo(" [0x%016" PRIphys ", 0x%016" PRIphys "] %s", entry->range.start, PHYS_ADDR_MAX,
-                mmap_entry_type_str(entry->type));
+            kinfo(" [%#18" PRIphys ", %#18" PRIphys "] %s", entry.range.start, PHYS_ADDR_MAX,
+                mmap_entry_type_str(entry.type));
+        }
+    }
+}
+
+static void print_boot_modules(void) {
+    const struct bootinfo_module_list *const list = bootinfo_get_modules();
+
+    kinfo("boot modules:");
+    for (uint32_t i = 0; i < list->length; i++) {
+        const struct bootinfo_module *const module = &list->modules[i];
+        kinfo(" [%#" PRIphys ", %#" PRIphys ") '%s':", module->start, module->end, module->name);
+
+        if (module->loaded) {
+            const char *x = "0123456789abcdef";
+            char buf[64];
+            unsigned i = 0;
+            for (phys_addr_t pa = module->start; pa < module->end; pa++) {
+                if (i >= 3 * 8) {
+                    buf[i++] = '.';
+                    buf[i++] = '.';
+                    buf[i++] = '.';
+                    buf[i++] = ' ';
+                    break;
+                }
+                unsigned char *ptr = phys_to_direct_ptr(pa);
+                buf[i++] = x[*ptr >> 4];
+                buf[i++] = x[*ptr & 0xf];
+                buf[i++] = ' ';
+            }
+            if (i != 0) {
+                buf[i - 1] = 0;
+            }
+
+            kinfo(" | %s", i == 0 ? "(empty)" : buf);
+        } else {
+            kinfo(" (not loaded)");
         }
     }
 }
@@ -48,11 +91,13 @@ void kmain(void) {
     kargs_init();
     mm_init();
 
-    print_boot_mmap(bootinfo_get_mmap());
-    print_mmap(mmap_get());
-    mm_pages_print_all();
+    print_boot_mmap();
+    print_mmap();
+    print_boot_modules();
 
     test_run();
+
+    __asm__ __volatile__ ("int3");
 
     while (1) {
         wait_for_interrupt();

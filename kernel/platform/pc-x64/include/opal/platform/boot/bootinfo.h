@@ -16,6 +16,8 @@ enum {
     PLATFORM_MMAP_ENTRY_BAD = 5,
 };
 
+struct mmap_mut;
+
 struct bootinfo_memlayout_entry {
     phys_addr_t start;
     phys_addr_t end;
@@ -48,15 +50,17 @@ struct bootinfo_fb {
 struct bootinfo_module {
     phys_addr_t start;
     phys_addr_t end;
+    bool loaded;
     char name[MAX_BOOT_MODULE_NAME];
 };
 
 struct bootinfo_module_list {
     const struct bootinfo_module *modules;
-    uint32_t len;
+    uint32_t length;
 };
 
 void bootinfo_init(void);
+void bootinfo_reserve_modules(struct mmap_mut *mut);
 
 const struct bootinfo_memlayout *bootinfo_get_memlayout(void);
 const char *bootinfo_get_cmdline(void);

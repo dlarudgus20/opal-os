@@ -13,31 +13,31 @@
 // - I4: mergeable entries do not exist.
 //   - adjacent entries with same type can be merged.
 
-static bool mmap_try_insert(struct mmap_mut *mmap, size_t idx, const struct mmap_entry *entry) {
-    if (mmap->length >= MAX_MMAP_ENTRIES) {
+static bool mmap_try_insert(struct mmap_mut *mut, size_t idx, const struct mmap_entry *entry) {
+    if (mut->length >= MAX_MMAP_ENTRIES) {
         return false;
     }
 
-    memmove(&mmap->entries[idx + 1], &mmap->entries[idx],
-        (mmap->length - idx) * sizeof(struct mmap_entry));
+    memmove(&mut->entries[idx + 1], &mut->entries[idx],
+        (mut->length - idx) * sizeof(struct mmap_entry));
 
-    mmap->entries[idx] = *entry;
-    mmap->length++;
+    mut->entries[idx] = *entry;
+    mut->length++;
     return true;
 }
 
-static void mmap_remove_range(struct mmap_mut *mmap, size_t start, size_t end) {
+static void mmap_remove_range(struct mmap_mut *mut, size_t start, size_t end) {
     kassert(start <= end);
-    kassert(end <= mmap->length);
+    kassert(end <= mut->length);
 
-    if (start == mmap->length) {
+    if (start == mut->length) {
         return;
     }
 
-    memmove(&mmap->entries[start], &mmap->entries[end],
-        (mmap->length - end) * sizeof(struct mmap_entry));
+    memmove(
+        &mut->entries[start], &mut->entries[end], (mut->length - end) * sizeof(struct mmap_entry));
 
-    mmap->length -= end - start;
+    mut->length -= end - start;
 }
 
 static int entry_cmp_end(const void *a, const void *b) {
@@ -50,17 +50,17 @@ static int entry_cmp_end(const void *a, const void *b) {
     return (*key > end) - (*key < end);
 }
 
-bool mmap_find_usable(struct mmap_mut *mmap, struct memrange *range) {
+bool mmap_find_usable(struct mmap_mut *mut, struct memrange *range) {
     const struct memrange requested = *range;
 
     const phys_addr_t key = requested.start + 1;
     struct mmap_entry *const first_entry =
-        binary_search(&key, mmap->entries, mmap->length, sizeof(*mmap->entries), entry_cmp_end);
+        binary_search(&key, mut->entries, mut->length, sizeof(*mut->entries), entry_cmp_end);
 
-    uint32_t index = first_entry - mmap->entries;
+    uint32_t index = first_entry - mut->entries;
 
-    for (; index < mmap->length; index++) {
-        const struct mmap_entry entry = mmap->entries[index];
+    for (; index < mut->length; index++) {
+        const struct mmap_entry entry = mut->entries[index];
         if (requested.end != 0 && entry.range.start >= requested.end) {
             return false;
         }
@@ -75,38 +75,38 @@ bool mmap_find_usable(struct mmap_mut *mmap, struct memrange *range) {
     return false;
 }
 
-static bool can_merge(const struct mmap_mut *mmap, uint32_t prev, uint32_t next) {
-    const struct mmap_entry *p = &mmap->entries[prev];
-    const struct mmap_entry *n = &mmap->entries[next];
+static bool can_merge(const struct mmap_mut *mut, uint32_t prev, uint32_t next) {
+    const struct mmap_entry *p = &mut->entries[prev];
+    const struct mmap_entry *n = &mut->entries[next];
     return p->range.end == n->range.start && p->type == n->type;
 }
 
-static void merge_forward(struct mmap_mut *mmap, uint32_t index) {
+static void merge_forward(struct mmap_mut *mut, uint32_t index) {
     uint32_t at = index + 1;
-    while (at < mmap->length && can_merge(mmap, index, at)) {
-        mmap->entries[index].range.end = mmap->entries[at].range.end;
+    while (at < mut->length && can_merge(mut, index, at)) {
+        mut->entries[index].range.end = mut->entries[at].range.end;
         at++;
     }
-    mmap_remove_range(mmap, index + 1, at);
+    mmap_remove_range(mut, index + 1, at);
 }
 
-static uint32_t merge_backward(struct mmap_mut *mmap, uint32_t index) {
+static uint32_t merge_backward(struct mmap_mut *mut, uint32_t index) {
     uint32_t at = index;
-    while (at > 0 && can_merge(mmap, at - 1, index)) {
+    while (at > 0 && can_merge(mut, at - 1, index)) {
         at--;
-        mmap->entries[index].range.start = mmap->entries[at].range.start;
+        mut->entries[index].range.start = mut->entries[at].range.start;
     }
-    mmap_remove_range(mmap, at, index);
+    mmap_remove_range(mut, at, index);
     return at;
 }
 
-static phys_addr_t extend_forward(struct mmap_mut *mmap, uint32_t index, phys_addr_t end);
+static phys_addr_t extend_forward(struct mmap_mut *mut, uint32_t index, phys_addr_t end);
 
 static bool overwrite_usable(
-    struct mmap_mut *mmap, uint32_t *index, struct memrange range, mmap_entry_type_t type);
+    struct mmap_mut *mut, uint32_t *index, struct memrange range, mmap_entry_type_t type);
 
-bool mmap_add_entry(struct mmap_mut *mmap, struct memrange to_insert, mmap_entry_type_t type) {
-    struct mmap_entry *const entries = mmap->entries;
+bool mmap_add_entry(struct mmap_mut *mut, struct memrange to_insert, mmap_entry_type_t type) {
+    struct mmap_entry *const entries = mut->entries;
 
     // insert entries starting with cursor=to_insert.start
     // except first iteration, cursor == 0 interpreted as cursor == PHYS_SIZE_MAX+1
@@ -115,7 +115,7 @@ bool mmap_add_entry(struct mmap_mut *mmap, struct memrange to_insert, mmap_entry
 
     // find the lowest entry such that cursor <= entry->range.end
     struct mmap_entry *const first_entry =
-        binary_search(&cursor, entries, mmap->length, sizeof(*entries), entry_cmp_end);
+        binary_search(&cursor, entries, mut->length, sizeof(*entries), entry_cmp_end);
     uint32_t index = first_entry - entries;
 
     // loop invariants:
@@ -143,7 +143,7 @@ bool mmap_add_entry(struct mmap_mut *mmap, struct memrange to_insert, mmap_entry
     // If loop is terminated by L0, T1 holds becuase I2 and I3 are preserved by L2.
     // If loop is terminated by L3, T2 holds.
     // If Case 1 breaks, (2) and L2 establish T1.
-    while (index < mmap->length && (to_insert.end == 0 || cursor < to_insert.end)) {
+    while (index < mut->length && (to_insert.end == 0 || cursor < to_insert.end)) {
         const struct mmap_entry entry = entries[index];
 
         const struct memrange remaining = { .start = cursor, .end = to_insert.end };
@@ -163,7 +163,7 @@ bool mmap_add_entry(struct mmap_mut *mmap, struct memrange to_insert, mmap_entry
             // Here (1) holds with entry.range.end == cursor.
             // if entry.type == type, do insertion by forward extending.
             if (entry.type == type) {
-                cursor = extend_forward(mmap, index, remaining.end);
+                cursor = extend_forward(mut, index, remaining.end);
             }
 
             // - L1: by I2 and I3, cursor == entries[index].range.end < entries[index+1].range.end.
@@ -177,11 +177,11 @@ bool mmap_add_entry(struct mmap_mut *mmap, struct memrange to_insert, mmap_entry
             // insert by extending.
 
             entries[index].range.start = MIN(entry.range.start, remaining.start);
-            cursor = extend_forward(mmap, index, remaining.end);
+            cursor = extend_forward(mut, index, remaining.end);
 
             // by extending, I4 can be broken.
             // merge_forward() is done by extend_forward()
-            index = merge_backward(mmap, index);
+            index = merge_backward(mut, index);
             // The merged entry ends at cursor, restoring L2 and L4 below cursor.
         } else if (type == MMAP_ENTRY_USABLE) {
             // Case 3: insertion of usable entry, overlapping with non-usable one.
@@ -190,12 +190,12 @@ bool mmap_add_entry(struct mmap_mut *mmap, struct memrange to_insert, mmap_entry
             if (remaining.start < intersect.start) {
                 struct memrange new_range = { .start = remaining.start, .end = intersect.start };
                 struct mmap_entry new_entry = { .range = new_range, .type = type };
-                if (!mmap_try_insert(mmap, index, &new_entry)) {
+                if (!mmap_try_insert(mut, index, &new_entry)) {
                     return false;
                 }
                 // inserting before can break I4.
                 // +1 is needed to recover the index to an original non-usable entry.
-                index = merge_backward(mmap, index) + 1;
+                index = merge_backward(mut, index) + 1;
             }
 
             // Skip the protected entry; its end is the next unprocessed address.
@@ -208,7 +208,7 @@ bool mmap_add_entry(struct mmap_mut *mmap, struct memrange to_insert, mmap_entry
             // must overwrite existing entry.
 
             const struct memrange range = { .start = remaining.start, .end = intersect.end };
-            if (!overwrite_usable(mmap, &index, range, type)) {
+            if (!overwrite_usable(mut, &index, range, type)) {
                 return false;
             }
 
@@ -232,26 +232,26 @@ bool mmap_add_entry(struct mmap_mut *mmap, struct memrange to_insert, mmap_entry
     if (!cursor_overflow && (to_insert.end == 0 || cursor < to_insert.end)) {
         struct memrange remaining = { .start = cursor, .end = to_insert.end };
         struct mmap_entry new_entry = { .range = remaining, .type = type };
-        if (!mmap_try_insert(mmap, index, &new_entry)) {
+        if (!mmap_try_insert(mut, index, &new_entry)) {
             return false;
         }
         // recover I4 by two-sided merge.
-        merge_forward(mmap, index);
-        index = merge_backward(mmap, index);
+        merge_forward(mut, index);
+        index = merge_backward(mut, index);
     }
 
     return true;
 }
 
-static phys_addr_t extend_forward(struct mmap_mut *mmap, uint32_t index, phys_addr_t end) {
-    struct mmap_entry *const entries = mmap->entries;
+static phys_addr_t extend_forward(struct mmap_mut *mut, uint32_t index, phys_addr_t end) {
+    struct mmap_entry *const entries = mut->entries;
 
     const phys_addr_t old_end = entries[index].range.end;
     if (old_end == 0 || (end != 0 && old_end > end)) {
         end = old_end;
     }
 
-    if (index + 1 < mmap->length) {
+    if (index + 1 < mut->length) {
         const phys_addr_t next = entries[index + 1].range.start;
         if (end == 0 || next < end) {
             end = next;
@@ -260,14 +260,14 @@ static phys_addr_t extend_forward(struct mmap_mut *mmap, uint32_t index, phys_ad
     entries[index].range.end = end;
 
     // by extending, I4 can be broken.
-    merge_forward(mmap, index);
+    merge_forward(mut, index);
 
     return entries[index].range.end;
 }
 
 static bool overwrite_usable(
-    struct mmap_mut *mmap, uint32_t *index, struct memrange range, mmap_entry_type_t type) {
-    struct mmap_entry *const entries = mmap->entries;
+    struct mmap_mut *mut, uint32_t *index, struct memrange range, mmap_entry_type_t type) {
+    struct mmap_entry *const entries = mut->entries;
 
     uint32_t idx = *index;
     const struct mmap_entry original = entries[*index];
@@ -277,7 +277,7 @@ static bool overwrite_usable(
     if (original.range.start < range.start) {
         struct memrange new_range = { .start = original.range.start, .end = range.start };
         struct mmap_entry new_entry = { .range = new_range, .type = original.type };
-        if (!mmap_try_insert(mmap, idx, &new_entry)) {
+        if (!mmap_try_insert(mut, idx, &new_entry)) {
             return false;
         }
         // In the view of the previous entry, I4 is not broken
@@ -290,31 +290,31 @@ static bool overwrite_usable(
     entries[idx].range = range;
     entries[idx].type = type;
     // backward-extending down to remaining.start; I4 can be broken.
-    idx = merge_backward(mmap, idx);
+    idx = merge_backward(mut, idx);
 
     // insert after-insertion part of an original entry.
     if (range.end != 0 && (original.range.end == 0 || range.end < original.range.end)) {
         struct mmap_entry new_entry = original;
         new_entry.range.start = range.end;
-        if (!mmap_try_insert(mmap, idx + 1, &new_entry)) {
+        if (!mmap_try_insert(mut, idx + 1, &new_entry)) {
             return false;
         }
         idx++;
     } else {
         // if there is no after-insertion, I4 can be broken
         // because entry type is changed.
-        merge_forward(mmap, idx);
+        merge_forward(mut, idx);
     }
 
     *index = idx;
     return true;
 }
 
-size_t mmap_tmpalloc_pages(struct mmap_mut *mmap, size_t count, phys_addr_t *out) {
+size_t mmap_tmpalloc_pages(struct mmap_mut *mut, size_t count, phys_addr_t *out) {
     kassert(count > 0);
 
-    struct memrange usable = mmap->tmpalloc_range;
-    if (!mmap_find_usable(mmap, &usable)) {
+    struct memrange usable = mut->tmpalloc_range;
+    if (!mmap_find_usable(mut, &usable)) {
         return 0;
     }
 
@@ -327,7 +327,7 @@ size_t mmap_tmpalloc_pages(struct mmap_mut *mmap, size_t count, phys_addr_t *out
     }
 
     struct memrange alloc = { .start = usable.start, .end = end };
-    if (!mmap_add_entry(mmap, alloc, MMAP_ENTRY_TMPALLOC)) {
+    if (!mmap_add_entry(mut, alloc, MMAP_ENTRY_TMPALLOC)) {
         return 0;
     }
 
@@ -335,11 +335,11 @@ size_t mmap_tmpalloc_pages(struct mmap_mut *mmap, size_t count, phys_addr_t *out
     return pages;
 }
 
-bool mmap_extend_tmpalloc(struct mmap_mut *mmap, phys_addr_t new_end) {
-    const phys_addr_t old = mmap->tmpalloc_range.end;
+bool mmap_extend_tmpalloc(struct mmap_mut *mut, phys_addr_t new_end) {
+    const phys_addr_t old = mut->tmpalloc_range.end;
     if (old == new_end || old == 0 || old >= new_end) {
         return false;
     }
-    mmap->tmpalloc_range.end = new_end;
+    mut->tmpalloc_range.end = new_end;
     return true;
 }

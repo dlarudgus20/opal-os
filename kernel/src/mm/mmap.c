@@ -15,15 +15,14 @@ static struct mmap_entry g_entries[MAX_MMAP_ENTRIES];
 static struct mmap g_mmap;
 
 static struct mmap_entry g_entries_mut[MAX_MMAP_ENTRIES];
-static struct mmap_mut g_mmap_mut;
 
-static void copy_from_mut(void) {
-    memcpy(g_entries, g_entries_mut, g_mmap_mut.length * sizeof(g_entries[0]));
+static void copy_from_mut(struct mmap_mut *mut) {
+    memcpy(g_entries, mut->entries, mut->length * sizeof(g_entries[0]));
     g_mmap.entries = g_entries;
-    g_mmap.length = g_mmap_mut.length;
+    g_mmap.length = mut->length;
 }
 
-struct mmap_mut *mmap_create_mut(void) {
+void mmap_create_mut(struct mmap_mut *mut) {
     const struct bootinfo_mmap *const mmap = bootinfo_get_mmap();
     if (mmap->entries == NULL) {
         panic("mm: boot mmap is not available");
@@ -31,7 +30,6 @@ struct mmap_mut *mmap_create_mut(void) {
 
     const struct bootinfo_memlayout *const memlayout = bootinfo_get_memlayout();
 
-    struct mmap_mut *const mut = &g_mmap_mut;
     mut->entries = g_entries_mut;
     mut->length = 0;
 
@@ -68,18 +66,19 @@ struct mmap_mut *mmap_create_mut(void) {
         }
     }
 
-    struct memrange early_accessible;
-    if (!memrange_covered_page(EARLYMAP_START_PHYS, EARLYMAP_END_PHYS, &early_accessible)) {
+    struct memrange earlymap;
+    if (!memrange_covered_page(EARLYMAP_START_PHYS, EARLYMAP_END_PHYS, &earlymap)) {
         panic("mm: invalid boot memlayout");
     }
-    mut->tmpalloc_range = early_accessible;
+    mut->tmpalloc_range = earlymap;
 
-    copy_from_mut();
-    return &g_mmap_mut;
+    bootinfo_reserve_modules(mut);
+
+    copy_from_mut(mut);
 }
 
-void mmap_finalize_mut(void) {
-    copy_from_mut();
+void mmap_finalize_mut(struct mmap_mut *mut) {
+    copy_from_mut(mut);
 }
 
 const struct mmap *mmap_get(void) {
