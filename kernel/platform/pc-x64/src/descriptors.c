@@ -112,8 +112,8 @@ void descriptors_init(void) {
     init_gdt(g_gdt + 4, 0, 0xffffffff,
         GDT_FLAG_PRESENT | GDT_FLAG_USER | GDT_FLAG_DPL3 | GDT_FLAG_RW, GDT_FLAG2);
     init_tss(g_gdt + 5, &g_tss);
-    load_gdt(g_gdt, sizeof(g_gdt));
-    load_tss(5 * 8);
+    asm_load_gdt(g_gdt, sizeof(g_gdt));
+    asm_load_tss(5 * 8);
 
     for (size_t i = 0; i < countof(g_idt); i++) {
         init_idt(g_idt + i, 0x08, isr_unknown, 0, 0);
@@ -138,5 +138,5 @@ void descriptors_init(void) {
     init_idt(g_idt + 18, 0x08, isr_machine_check, 0, 0);
     init_idt(g_idt + 19, 0x08, isr_simd_floating_point, 0, 0);
 
-    load_idt(g_idt, sizeof(g_idt));
+    asm_load_idt(g_idt, sizeof(g_idt));
 }

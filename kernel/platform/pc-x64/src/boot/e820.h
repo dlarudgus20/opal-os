@@ -1,7 +1,7 @@
 #ifndef PLATFORM_BOOT_E280_H
 #define PLATFORM_BOOT_E280_H
 
-#include <opal/platform/boot/bootinfo.h>
+#include <opal/boot/bootinfo.h>
 
 #include "multiboot2.h"
 

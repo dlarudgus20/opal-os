@@ -1,6 +1,7 @@
+#include <opal/boot/bootinfo.h>
+
 #include <opal/platform/platform.h>
 #include <opal/platform/drivers/uart.h>
-#include <opal/platform/boot/bootinfo.h>
 
 #include "descriptors.h"
 

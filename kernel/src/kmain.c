@@ -12,22 +12,23 @@
 
 #include <opal/mm/mmap.h>
 #include <opal/mm/page.h>
-#include <opal/platform/boot/bootinfo.h>
+#include <opal/boot/bootinfo.h>
+
 #include <opal/platform/mm/ptbl.h>
 
 static void print_boot_mmap(void) {
-    const struct bootinfo_mmap *const mmap = bootinfo_get_mmap();
+    const struct bootinfo_mmap *const mmap = bootinfo_get()->mmap;
 
     kinfo("e820 map:");
     for (uint32_t i = 0; i < mmap->length; i++) {
         const struct bootinfo_mmap_entry entry = mmap->entries[i];
 
         if (entry.addr <= entry.addr + entry.len) {
-            kinfo(" [%#18" PRIphys ", %#18" PRIphys ") %s", entry.addr, entry.addr + entry.len,
-                bootinfo_mmap_entry_type_str(entry.type));
+            kinfo(" [%#18" PRIphys ", %#18" PRIphys ") %d: %s", entry.addr, entry.addr + entry.len,
+                entry.type, bootinfo_mmap_entry_type_str(entry.type));
         } else {
-            kinfo(" [%#18" PRIphys ", %#18" PRIphys "] %s", entry.addr, PHYS_ADDR_MAX,
-                bootinfo_mmap_entry_type_str(entry.type));
+            kinfo(" [%#18" PRIphys ", %#18" PRIphys "] %d: %s", entry.addr, PHYS_ADDR_MAX,
+                entry.type, bootinfo_mmap_entry_type_str(entry.type));
         }
     }
 }
@@ -40,17 +41,17 @@ static void print_mmap(void) {
         const struct mmap_entry entry = mmap->entries[i];
 
         if (entry.range.end != 0) {
-            kinfo(" [%#18" PRIphys ", %#18" PRIphys ") %s", entry.range.start, entry.range.end,
-                mmap_entry_type_str(entry.type));
+            kinfo(" [%#18" PRIphys ", %#18" PRIphys ") %d: %s", entry.range.start, entry.range.end,
+                entry.type, mmap_entry_type_str(entry.type));
         } else {
-            kinfo(" [%#18" PRIphys ", %#18" PRIphys "] %s", entry.range.start, PHYS_ADDR_MAX,
-                mmap_entry_type_str(entry.type));
+            kinfo(" [%#18" PRIphys ", %#18" PRIphys "] %d: %s", entry.range.start, PHYS_ADDR_MAX,
+                entry.type, mmap_entry_type_str(entry.type));
         }
     }
 }
 
 static void print_boot_modules(void) {
-    const struct bootinfo_module_list *const list = bootinfo_get_modules();
+    const struct bootinfo_module_list *const list = bootinfo_get()->modules;
 
     kinfo("boot modules:");
     for (uint32_t i = 0; i < list->length; i++) {
@@ -97,9 +98,7 @@ void kmain(void) {
 
     test_run();
 
-    __asm__ __volatile__ ("int3");
-
     while (1) {
-        wait_for_interrupt();
+        asm_wait_for_intr();
     }
 }

@@ -7,7 +7,8 @@
 #include <opal/klog.h>
 #include <opal/kmain.h>
 #include <opal/mm/mmap.h>
-#include <opal/platform/boot/bootinfo.h>
+#include <opal/boot/bootinfo.h>
+
 #include <opal/platform/mm/layout.h>
 
 #include "multiboot2.h"
@@ -41,7 +42,15 @@ static struct bootinfo_module_list g_modules = {
     .length = 0,
 };
 
-static struct bootinfo_fb g_fbinfo;
+static struct bootinfo_fbinfo g_fbinfo;
+
+static struct bootinfo g_bootinfo = {
+    .memlayout = &g_memlayout,
+    .cmdline = g_cmdline,
+    .modules = &g_modules,
+    .mmap = NULL,
+    .fbinfo = NULL,
+};
 
 static void parse_mb2_cmdline(const struct mb_tag_string *strtag) {
     if (g_cmdline[0] != '\0') {
@@ -143,6 +152,8 @@ static void parse_mb2_fb(const struct mb_tag_framebuffer *fb) {
     g_fbinfo.width = fb->framebuffer_width;
     g_fbinfo.height = fb->framebuffer_height;
     g_fbinfo.bpp = fb->framebuffer_bpp;
+
+    g_bootinfo.fbinfo = &g_fbinfo;
 }
 
 static void parse_mb2_info(uint32_t mb2_info_pa) {
@@ -199,6 +210,8 @@ void bootinfo_init(void) {
     }
 
     parse_mb2_info(g_boot_mb2_info.addr);
+
+    g_bootinfo.mmap = bootinfo_e820_get_sanitized();
 }
 
 static void kerror_module(struct bootinfo_module *module) {
@@ -206,7 +219,7 @@ static void kerror_module(struct bootinfo_module *module) {
         module->start, module->end, module->name);
 }
 
-void bootinfo_reserve_modules(struct mmap_mut *mut) {
+void bootinfo_reserve_memory(struct mmap_mut *mut) {
     for (uint32_t i = 0; i < g_modules.length; i++) {
         struct bootinfo_module *const module = &g_module_entries[i];
 
@@ -228,27 +241,8 @@ void bootinfo_reserve_modules(struct mmap_mut *mut) {
     }
 }
 
-const struct bootinfo_memlayout *bootinfo_get_memlayout(void) {
-    return &g_memlayout;
-}
-
-const char *bootinfo_get_cmdline(void) {
-    return g_cmdline;
-}
-
-const struct bootinfo_module_list *bootinfo_get_modules(void) {
-    return &g_modules;
-}
-
-const struct bootinfo_mmap *bootinfo_get_mmap(void) {
-    return bootinfo_e820_get_sanitized();
-}
-
-const struct bootinfo_fb *bootinfo_get_fb(void) {
-    if (g_fbinfo.addr == 0) {
-        return NULL;
-    }
-    return &g_fbinfo;
+const struct bootinfo *bootinfo_get(void) {
+    return &g_bootinfo;
 }
 
 const char *bootinfo_mmap_entry_type_str(bootinfo_mmap_entry_type_t type) {

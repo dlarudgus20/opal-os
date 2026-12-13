@@ -56,7 +56,7 @@ void isr_impl_general_protection_fault(struct isr_stackframe_ec *frame) {
 }
 
 void isr_impl_page_fault(struct isr_stackframe_ec *frame) {
-    panicf("#PF:%#018lx cr2=%#018lx " PRI_ISR_STACKFRAME, frame->error_code, read_cr2(),
+    panicf("#PF:%#018lx cr2=%#018lx " PRI_ISR_STACKFRAME, frame->error_code, asm_read_cr2(),
         ARG_ISR_STACKFRAME(frame));
 }
 

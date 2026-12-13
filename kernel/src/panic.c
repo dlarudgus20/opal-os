@@ -12,7 +12,7 @@
     static bool panicking = false;
     static char buffer[4096];
 
-    interrupts_disable();
+    asm_intr_disable();
 
     test_mark_panicked();
 
@@ -37,6 +37,6 @@
     test_abort();
 
     while (1) {
-        wait_for_interrupt();
+        asm_wait_for_intr();
     }
 }

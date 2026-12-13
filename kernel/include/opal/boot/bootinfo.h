@@ -1,20 +1,7 @@
-#ifndef OPAL_PLATFORM_BOOT_BOOTINFO_H
-#define OPAL_PLATFORM_BOOT_BOOTINFO_H
+#ifndef OPAL_BOOT_BOOTINFO_H
+#define OPAL_BOOT_BOOTINFO_H
 
-#define MAX_BOOT_CMDLINE 1024
-#define MAX_BOOT_MODULE_NAME 64
-
-#include <opal/mm/types.h>
-
-typedef uint32_t bootinfo_mmap_entry_type_t;
-
-enum {
-    PLATFORM_MMAP_ENTRY_USABLE = 1,
-    PLATFORM_MMAP_ENTRY_RESERVED = 2,
-    PLATFORM_MMAP_ENTRY_ACPI = 3,
-    PLATFORM_MMAP_ENTRY_NVS = 4,
-    PLATFORM_MMAP_ENTRY_BAD = 5,
-};
+#include <opal/platform/boot/types.h>
 
 struct mmap_mut;
 
@@ -39,7 +26,7 @@ struct bootinfo_mmap {
     uint32_t length;
 };
 
-struct bootinfo_fb {
+struct bootinfo_fbinfo {
     phys_addr_t addr;
     uint32_t pitch;
     uint32_t width;
@@ -59,14 +46,17 @@ struct bootinfo_module_list {
     uint32_t length;
 };
 
-void bootinfo_init(void);
-void bootinfo_reserve_modules(struct mmap_mut *mut);
+struct bootinfo {
+    const struct bootinfo_memlayout *memlayout;
+    const char *cmdline;
+    const struct bootinfo_module_list *modules;
+    const struct bootinfo_mmap *mmap;
+    const struct bootinfo_fbinfo *fbinfo;
+};
 
-const struct bootinfo_memlayout *bootinfo_get_memlayout(void);
-const char *bootinfo_get_cmdline(void);
-const struct bootinfo_module_list *bootinfo_get_modules(void);
-const struct bootinfo_mmap *bootinfo_get_mmap(void);
-const struct bootinfo_fb *bootinfo_get_fb(void);
+void bootinfo_init(void);
+void bootinfo_reserve_memory(struct mmap_mut *mut);
+[[nodiscard]] const struct bootinfo *bootinfo_get(void);
 
 [[nodiscard]] const char *bootinfo_mmap_entry_type_str(bootinfo_mmap_entry_type_t type);
 

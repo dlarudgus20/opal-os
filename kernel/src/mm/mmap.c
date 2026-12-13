@@ -5,8 +5,8 @@
 
 #include <opal/klog.h>
 #include <opal/mm/mmap.h>
+#include <opal/boot/bootinfo.h>
 
-#include <opal/platform/boot/bootinfo.h>
 #include <opal/platform/mm/layout.h>
 
 #include "mmap_mut.h"
@@ -23,12 +23,12 @@ static void copy_from_mut(struct mmap_mut *mut) {
 }
 
 void mmap_create_mut(struct mmap_mut *mut) {
-    const struct bootinfo_mmap *const mmap = bootinfo_get_mmap();
+    const struct bootinfo_mmap *const mmap = bootinfo_get()->mmap;
     if (mmap->entries == NULL) {
         panic("mm: boot mmap is not available");
     }
 
-    const struct bootinfo_memlayout *const memlayout = bootinfo_get_memlayout();
+    const struct bootinfo_memlayout *const memlayout = bootinfo_get()->memlayout;
 
     mut->entries = g_entries_mut;
     mut->length = 0;
@@ -72,7 +72,7 @@ void mmap_create_mut(struct mmap_mut *mut) {
     }
     mut->tmpalloc_range = earlymap;
 
-    bootinfo_reserve_modules(mut);
+    bootinfo_reserve_memory(mut);
 
     copy_from_mut(mut);
 }

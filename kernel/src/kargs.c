@@ -5,7 +5,7 @@
 
 #include <opal/klog.h>
 #include <opal/kargs.h>
-#include <opal/platform/boot/bootinfo.h>
+#include <opal/boot/bootinfo.h>
 
 static struct kargs g_kargs;
 
@@ -17,8 +17,8 @@ static bool key_is(const char *key, size_t key_len, const char *lit) {
     return memcmp(key, lit, lit_len) == 0;
 }
 
-static void opt_initramfs(const char *name, size_t len) {
-    const struct bootinfo_module_list *modules = bootinfo_get_modules();
+static const struct bootinfo_module *find_module(const char *name, size_t len) {
+    const struct bootinfo_module_list *modules = bootinfo_get()->modules;
     for (uint32_t i = 0; i < modules->length; i++) {
         const struct bootinfo_module *module = &modules->modules[i];
         const size_t module_name_len = strnlen_s(module->name, MAX_BOOT_MODULE_NAME);
@@ -28,24 +28,37 @@ static void opt_initramfs(const char *name, size_t len) {
         if (memcmp(module->name, name, len) != 0) {
             continue;
         }
+        return module;
+    }
+    return NULL;
+}
 
-        if (g_kargs.start) {
-            kwarn("kargs: duplicate option 'start'; overriding previous value");
-        }
-        g_kargs.start = module;
+static void opt_start(const char *name, size_t len) {
+    const struct bootinfo_module *const module = find_module(name, len);
+    if (!module) {
+        kwarn("kargs: invalid 'start' option: %.*s", (int)len, name);
         return;
     }
 
-    kwarn("kargs: initramfs module not found: %.*s", (int)len, name);
+    if (g_kargs.start) {
+        kwarn("kargs: duplicate option 'start'; overriding previous value");
+    }
+    g_kargs.start = module;
 }
 
 static void dispatch_option(const char *key, size_t key_len, const char *value, size_t value_len) {
-    if (key_is(key, key_len, "initramfs")) {
-        opt_initramfs(value, value_len);
+    if (key_is(key, key_len, "start")) {
+        opt_start(value, value_len);
         return;
     }
 
-    kwarn("kargs: unknown option ignored: %.*s", (int)key_len, key);
+    kwarn("kargs: unknown option: %.*s", (int)key_len, key);
+}
+
+static void set_defaults(void) {
+    if (!g_kargs.start) {
+        g_kargs.start = find_module("start", 5);
+    }
 }
 
 static void parse(const char *args) {
@@ -157,13 +170,16 @@ next_token:
 }
 
 void kargs_init(void) {
-    memset(&g_kargs, 0, sizeof(g_kargs));
-    parse(bootinfo_get_cmdline());
+    const char *const cmdline = bootinfo_get()->cmdline;
 
-    kinfo("boot args: %s", bootinfo_get_cmdline());
+    memset(&g_kargs, 0, sizeof(g_kargs));
+    parse(cmdline);
+    set_defaults();
+
+    kinfo("boot args: %s", cmdline);
     if (g_kargs.start) {
-        kinfo(" start: [0x%016" PRIphys ", 0x%016" PRIphys ") %s", g_kargs.start->start,
-            g_kargs.start->end, g_kargs.start->name);
+        kinfo(" start: [%#" PRIphys ", %#" PRIphys ") %s", g_kargs.start->start, g_kargs.start->end,
+            g_kargs.start->name);
     } else {
         kinfo(" start: (null)");
     }

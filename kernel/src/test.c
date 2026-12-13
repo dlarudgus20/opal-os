@@ -82,7 +82,7 @@ static void debug_exit(bool ok) {
 #ifdef PLATFORM_HAS_DEBUG_EXIT
     platform_debug_exit(ok);
     while (1) {
-        wait_for_interrupt();
+        asm_wait_for_intr();
     }
 #endif
 }

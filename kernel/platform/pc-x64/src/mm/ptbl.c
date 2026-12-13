@@ -270,7 +270,7 @@ void mm_kptbl_init(struct mmap_mut *mut) {
 
     // update cr3
     // old ptbl points in bootstrap map, which is invalid from now.
-    write_cr3(pml4_pa);
+    asm_write_cr3(pml4_pa);
     ptbl = (struct ptbl *)phys_to_virt_direct(pml4_pa);
     g_kptbl = ptbl;
     g_is_direct_ready = true;

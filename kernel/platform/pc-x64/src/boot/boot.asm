@@ -16,7 +16,7 @@ mb2_header_start:
     dd mb2_header_end - mb2_header_start
     dd -(MB2_MAGIC + (mb2_header_end - mb2_header_start))
 align 8, db 0
-    dw 7, 0                         ; boot module page alignment
+    dw 6, 0                         ; boot module page alignment
     dd 8
 align 8, db 0
     dw 5, 1                         ; framebuffer, optional

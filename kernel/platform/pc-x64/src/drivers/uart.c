@@ -20,16 +20,16 @@ static struct klog_sink klog_sink_uart;
 static struct trivia_sink trivia_sink_uart;
 
 void hw_init(void) {
-    out8(UART_COM1_BASE + UART_REG_IER, 0x00); /* Disable interrupts */
-    out8(UART_COM1_BASE + UART_REG_LCR, 0x80); /* Enable DLAB */
+    asm_out8(UART_COM1_BASE + UART_REG_IER, 0x00); /* Disable interrupts */
+    asm_out8(UART_COM1_BASE + UART_REG_LCR, 0x80); /* Enable DLAB */
 
     /* 115200 / 3 = 38400 baud */
-    out8(UART_COM1_BASE + UART_REG_DLL, 0x03);
-    out8(UART_COM1_BASE + UART_REG_DLM, 0x00);
+    asm_out8(UART_COM1_BASE + UART_REG_DLL, 0x03);
+    asm_out8(UART_COM1_BASE + UART_REG_DLM, 0x00);
 
-    out8(UART_COM1_BASE + UART_REG_LCR, 0x03); /* 8 bits, no parity, 1 stop */
-    out8(UART_COM1_BASE + UART_REG_FCR, 0xC7); /* Enable FIFO, clear queues */
-    out8(UART_COM1_BASE + UART_REG_MCR, 0x0B); /* IRQs disabled, RTS/DSR set */
+    asm_out8(UART_COM1_BASE + UART_REG_LCR, 0x03); /* 8 bits, no parity, 1 stop */
+    asm_out8(UART_COM1_BASE + UART_REG_FCR, 0xC7); /* Enable FIFO, clear queues */
+    asm_out8(UART_COM1_BASE + UART_REG_MCR, 0x0B); /* IRQs disabled, RTS/DSR set */
 }
 
 void uart_early_init(void) {
@@ -39,8 +39,8 @@ void uart_early_init(void) {
 }
 
 static void write_byte(char ch) {
-    while (!(in8(UART_COM1_BASE + UART_REG_LSR) & 0x20)) {}
-    out8(UART_COM1_BASE + UART_REG_DATA, (uint8_t)ch);
+    while (!(asm_in8(UART_COM1_BASE + UART_REG_LSR) & 0x20)) {}
+    asm_out8(UART_COM1_BASE + UART_REG_DATA, (uint8_t)ch);
 }
 
 static void write_char(char ch) {

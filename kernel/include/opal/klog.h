@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include <kc/attributes.h>
+#include <kc/kassert.h>
 
 #include <opal/utils/linkedlist.h>
 
