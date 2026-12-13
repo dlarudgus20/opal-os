@@ -1,5 +1,8 @@
 %define MB2_MAGIC 0xe85250d6
 
+%define MB2_HDR_FRAMEBUFFER 5
+%define MB2_HDR_MODULE_ALIGN 6
+
 %define DISPLACEMENT (0xffffffff80000000 - 0x00200000)
 %define STACK_TOP 0xffffffff8f200000
 
@@ -16,10 +19,10 @@ mb2_header_start:
     dd mb2_header_end - mb2_header_start
     dd -(MB2_MAGIC + (mb2_header_end - mb2_header_start))
 align 8, db 0
-    dw 6, 0                         ; boot module page alignment
+    dw MB2_HDR_MODULE_ALIGN, 0
     dd 8
 align 8, db 0
-    dw 5, 1                         ; framebuffer, optional
+    dw MB2_HDR_FRAMEBUFFER, 1       ; optional
     dd 20, 1024, 768, 32            ; width/height/bpp
 align 8, db 0
     dd 0, 8                         ; end tag
