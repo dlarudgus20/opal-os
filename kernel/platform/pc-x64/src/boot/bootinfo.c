@@ -10,6 +10,7 @@
 #include <opal/boot/bootinfo.h>
 
 #include <opal/platform/mm/layout.h>
+#include <opal/platform/boot/bootinfo_platform.h>
 
 #include "multiboot2.h"
 #include "e820.h"
@@ -51,6 +52,8 @@ static struct bootinfo g_bootinfo = {
     .mmap = NULL,
     .fbinfo = NULL,
 };
+
+static struct bootinfo_platform g_bootinfo_platform;
 
 static void parse_mb2_cmdline(const struct mb_tag_string *strtag) {
     if (g_cmdline[0] != '\0') {
@@ -156,6 +159,30 @@ static void parse_mb2_fb(const struct mb_tag_framebuffer *fb) {
     g_bootinfo.fbinfo = &g_fbinfo;
 }
 
+static void parse_mb2_rsdp(const struct mb_tag_old_acpi *rsdp) {
+    if (g_bootinfo_platform.is_rsdp_present) {
+        kerror("multiboot: duplicated rsdp is ignored");
+    }
+
+    if (rsdp->tag.size != sizeof(*rsdp) + sizeof(struct bootinfo_rsdp)) {
+        kerror("multiboot: invalid rsdp information");
+    }
+    memcpy(&g_bootinfo_platform.rsdp, rsdp->rsdp, sizeof(struct bootinfo_rsdp));
+    g_bootinfo_platform.is_rsdp_present = true;
+}
+
+static void parse_mb2_xsdp(const struct mb_tag_new_acpi *xsdp) {
+    if (g_bootinfo_platform.is_xsdp_present) {
+        kerror("multiboot: duplicated rsdp is ignored");
+    }
+
+    if (xsdp->tag.size != sizeof(*xsdp) + sizeof(struct bootinfo_xsdp)) {
+        kerror("multiboot: invalid rsdp information");
+    }
+    memcpy(&g_bootinfo_platform.xsdp, xsdp->rsdp, sizeof(struct bootinfo_xsdp));
+    g_bootinfo_platform.is_xsdp_present = true;
+}
+
 static void parse_mb2_info(uint32_t mb2_info_pa) {
     const uint8_t *base = (const uint8_t *)(uintptr_t)mb2_info_pa;
 
@@ -196,6 +223,8 @@ static void parse_mb2_info(uint32_t mb2_info_pa) {
             CASE_TYPE(MULTIBOOT_TAG_TYPE_MODULE, struct mb_tag_module, parse_mb2_module)
             CASE_TYPE(MULTIBOOT_TAG_TYPE_MMAP, struct mb_tag_mmap, parse_mb2_mmap)
             CASE_TYPE(MULTIBOOT_TAG_TYPE_FRAMEBUFFER, struct mb_tag_framebuffer, parse_mb2_fb)
+            CASE_TYPE(MULTIBOOT_TAG_TYPE_ACPI_OLD, struct mb_tag_old_acpi, parse_mb2_rsdp)
+            CASE_TYPE(MULTIBOOT_TAG_TYPE_ACPI_NEW, struct mb_tag_new_acpi, parse_mb2_xsdp)
         }
 
 #undef CASE_TYPE
@@ -243,6 +272,10 @@ void bootinfo_reserve_memory(struct mmap_mut *mut) {
 
 const struct bootinfo *bootinfo_get(void) {
     return &g_bootinfo;
+}
+
+const struct bootinfo_platform *bootinfo_platform_get(void) {
+    return &g_bootinfo_platform;
 }
 
 const char *bootinfo_mmap_entry_type_str(bootinfo_mmap_entry_type_t type) {

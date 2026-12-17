@@ -39,7 +39,6 @@ void mm_vmap_init(void) {
 }
 
 void *mm_vmap_alloc(phys_addr_t pa_start, phys_addr_t pa_end, struct span *va_span_out) {
-    kassert(va_span_out);
     kassert(pa_start < pa_end);
 
     struct memrange range;
@@ -72,10 +71,12 @@ void *mm_vmap_alloc(phys_addr_t pa_start, phys_addr_t pa_end, struct span *va_sp
             entry->start += pa_len;
         }
 
-        *va_span_out = (struct span){
-            .ptr = (void *)va_start,
-            .size = pa_len,
-        };
+        if (va_span_out) {
+            *va_span_out = (struct span){
+                .ptr = (void *)va_start,
+                .size = pa_len,
+            };
+        }
         ret = (void *)(va_start + (pa_start - range.start));
 
         break;

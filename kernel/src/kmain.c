@@ -88,9 +88,10 @@ static void print_boot_modules(void) {
 
 void kmain(void) {
     klog_init();
-    platform_init();
+    platform_early_init();
     kargs_init();
     mm_init();
+    platform_init();
 
     print_boot_mmap();
     print_mmap();
