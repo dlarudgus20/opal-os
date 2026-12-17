@@ -1,35 +1,39 @@
 include mkfiles/config.mk
 
-GRUB_CONFIG := iso/boot/grub/grub.cfg
-ISO_DIR     := $(BUILD_DIR)/iso
-ISO_FILE    := $(BUILD_DIR)/opal-os.iso
+GRUB_CONFIG         := iso/boot/grub/grub.cfg
+ISO_DIR             := $(BUILD_DIR)/iso
+ISO_FILE            := $(BUILD_DIR)/opal-os.iso
 
-KERNEL_BIN  := kernel/$(BUILD_DIR)/kernel.sys
-START_BIN   := start/$(BUILD_DIR)/start.elf
+KERNEL_BIN          := kernel/$(BUILD_DIR)/kernel.sys
+START_BIN           := start/$(BUILD_DIR)/start.elf
 
-QEMU_FLAGS  += -m 128 -serial stdio -no-reboot -boot order=dc
-QEMU_HDDS   := $(foreach disk,$(wildcard hda.img hdb.img hdd.img),-$(basename $(disk)) $(disk))
+QEMU_FLAGS          := -m 128 -serial stdio -no-reboot -boot order=dc
+QEMU_HDDS           := $(foreach disk,$(wildcard hda.img hdb.img hdd.img),-$(basename $(disk)) $(disk))
 
 ifeq ($(UEFI),1)
-UEFI_FIRMWARE ?= /usr/share/ovmf/OVMF.fd
-QEMU_FLAGS    += -bios $(UEFI_FIRMWARE)
+UEFI_FIRMWARE       ?= /usr/share/ovmf/OVMF.fd
+override QEMU_FLAGS += -bios $(UEFI_FIRMWARE)
 endif # UEFI
 ifeq ($(QEMU_DISPNONE),1)
-QEMU_FLAGS  += -display none
+override QEMU_FLAGS += -display none
 endif # QEMU_DISPNONE
 
 ifeq ($(TEST),1)
-QEMU_DEBUG_EXIT ?= 1
+QEMU_DEBUG_EXIT     ?= 1
 endif # TEST
 
 ifeq ($(QEMU_DEBUG_EXIT),1)
-QEMU_DEBUG_EXIT_FLAGS := -device isa-debug-exit,iobase=0x501,iosize=0x02
+override QEMU_FLAGS += -device isa-debug-exit,iobase=0x501,iosize=0x02
 endif # QEMU_DEBUG_EXIT
 
-SUBDIRS     := kernel start libkc libkubsan
+ifeq ($(QEMU_GDB),1)
+override QEMU_FLAGS += -s -S
+endif # QEMU_GDB
+
+SUBDIRS             := kernel start libkc libkubsan
 
 .DEFAULT_GOAL := all
-.PHONY: all build FORCE iso run disk-images gen clean-gen clean fullclean test clean-test
+.PHONY: all build FORCE iso run dbg disk-images gen clean-gen clean fullclean test clean-test
 .NOTPARALLEL:
 
 all: build
@@ -53,7 +57,7 @@ $(ISO_FILE): $(KERNEL_BIN) $(START_BIN) $(GRUB_CONFIG) Makefile
 	grub-mkrescue -o $@ $(ISO_DIR)
 
 run: iso
-	qemu-system-x86_64 $(QEMU_FLAGS) $(QEMU_DEBUG_EXIT_FLAGS) $(QEMU_HDDS) -cdrom $(ISO_FILE) -D qemu.log; \
+	qemu-system-x86_64 $(QEMU_FLAGS) $(QEMU_HDDS) -cdrom $(ISO_FILE) -D qemu.log; \
 	status=$$?; \
 	if [ "$(QEMU_DEBUG_EXIT)" = "1" ]; then \
 		if [ $$status -eq 33 ]; then exit 0; fi; \
@@ -61,6 +65,9 @@ run: iso
 		exit 2; \
 	fi; \
 	exit $$status
+
+dbg:
+	$(MAKE) run QEMU_GDB=1
 
 disk-images:
 	qemu-img create -f qcow2 hda.img 32M

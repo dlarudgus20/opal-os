@@ -3,6 +3,7 @@
 #include <opal/mm/page.h>
 #include <opal/mm/buddy.h>
 #include <opal/mm/kmalloc.h>
+#include <opal/mm/vmap.h>
 
 #include <opal/locks/spinlock.h>
 
@@ -11,7 +12,7 @@
 #include "mmap_mut.h"
 
 static struct buddy g_buddy;
-static spinlock_t g_buddy_lock;
+static DEFINE_SPINLOCK(g_buddy_lock);
 
 void mm_init(void) {
     {
@@ -27,6 +28,8 @@ void mm_init(void) {
 
     buddy_create(&g_buddy, mmap_get());
     kmalloc_init();
+
+    mm_vmap_init();
 }
 
 pfn_t mm_alloc_page(uint8_t order) {

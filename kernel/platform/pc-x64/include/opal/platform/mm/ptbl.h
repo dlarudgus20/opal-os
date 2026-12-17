@@ -38,5 +38,6 @@ void mm_kptbl_print(void);
 
 virt_addr_t ptbl_map(
     struct ptbl *ptbl, virt_addr_t va, phys_addr_t pa_start, phys_addr_t pa_end, pte_t flags);
+virt_addr_t ptbl_unmap(struct ptbl *ptbl, virt_addr_t va_start, virt_addr_t va_end, bool flush_tlb);
 
 #endif

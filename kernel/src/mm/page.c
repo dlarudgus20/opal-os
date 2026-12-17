@@ -54,7 +54,9 @@ static virt_addr_t allocate_pages(
         }
 
         const phys_addr_t pa_end = pa + pages_allocated * PAGE_SIZE;
-        ptbl_map(mm_kptbl_get(), va, pa, pa_end, PTBL_KERNEL | PTBL_WRITABLE);
+        const virt_addr_t result =
+            ptbl_map(mm_kptbl_get(), va, pa, pa_end, PTBL_KERNEL | PTBL_WRITABLE);
+        kassert(result != 0, "mm: cannot initialize page");
 
         va += pages_allocated * PAGE_SIZE;
         pages_needed -= pages_allocated;

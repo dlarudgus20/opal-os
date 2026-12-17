@@ -29,10 +29,6 @@ static virt_addr_t phys_to_virt_direct(phys_addr_t pa) {
     return DIRECT_MAP_START_VIRT + pa;
 }
 
-__attribute__((used)) static phys_addr_t virt_to_phys_direct(virt_addr_t va) {
-    return va - DIRECT_MAP_START_VIRT;
-}
-
 static virt_addr_t phys_to_virt_table(phys_addr_t pa) {
     if (!g_is_direct_ready) {
         kassert(pa < EARLYMAP_END_PHYS, "early pagetable overflow");
@@ -43,15 +39,32 @@ static virt_addr_t phys_to_virt_table(phys_addr_t pa) {
 }
 
 static phys_addr_t allocate_page(void) {
-    if (!g_mmap_mut) {
-        panic("not implemented");
+    if (g_mmap_mut) {
+        phys_addr_t addr;
+        if (mmap_tmpalloc_pages(g_mmap_mut, 1, &addr) == 0) {
+            addr = 0;
+        }
+        return addr;
     }
 
-    phys_addr_t addr;
-    if (mmap_tmpalloc_pages(g_mmap_mut, 1, &addr) == 0) {
-        addr = 0;
+    pfn_t pfn = mm_alloc_page(0);
+    if (pfn == PFN_INVALID) {
+        return 0;
     }
-    return addr;
+    return pfn_to_phys(pfn);
+}
+
+static bool deallocate_page(phys_addr_t pa) {
+    kassert(!g_mmap_mut, "cannot deallocate page in tmpalloc phase");
+
+    pfn_t pfn = phys_to_pfn(pa);
+    struct page *page = pfn_to_page(pfn);
+    if (page->flags & PAGE_FLAG_RESERVED) {
+        return false;
+    }
+
+    mm_free_page(phys_to_pfn(pa), 0);
+    return true;
 }
 
 static bool expand_hugepage(pte_t *pde) {
@@ -73,16 +86,12 @@ static bool expand_hugepage(pte_t *pde) {
     return true;
 }
 
-static struct ptbl *get_or_alloc_table(
-    struct ptbl *parent, size_t index, pte_t flags, bool allow_huge) {
+static struct ptbl *get_or_alloc_table(struct ptbl *parent, size_t index, pte_t flags) {
     pte_t *const entry = &parent->entries[index];
 
     if (*entry & PTE_FLAG_PRESENT) {
         if (*entry & PTE_FLAG_HUGE) {
-            kassert(allow_huge, "unexpected huge page");
-            if (!expand_hugepage(entry)) {
-                return NULL;
-            }
+            return NULL;
         }
         return (struct ptbl *)phys_to_virt_table(*entry & PTE_MASK_ADDR);
     }
@@ -104,15 +113,15 @@ static bool map_4k(struct ptbl *ptbl, virt_addr_t va, phys_addr_t pa, pte_t flag
     const size_t i2 = (va >> 21) & 0x1ffu;
     const size_t i1 = (va >> 12) & 0x1ffu;
 
-    struct ptbl *const pdpt = get_or_alloc_table(ptbl, i4, flags, false);
+    struct ptbl *const pdpt = get_or_alloc_table(ptbl, i4, flags);
     if (!pdpt) {
         return false;
     }
-    struct ptbl *const pd = get_or_alloc_table(pdpt, i3, flags, false);
+    struct ptbl *const pd = get_or_alloc_table(pdpt, i3, flags);
     if (!pd) {
         return false;
     }
-    struct ptbl *const pt = get_or_alloc_table(pd, i2, flags, true);
+    struct ptbl *const pt = get_or_alloc_table(pd, i2, flags);
     if (!pt) {
         return false;
     }
@@ -131,11 +140,11 @@ static bool map_2m(struct ptbl *ptbl, virt_addr_t va, phys_addr_t pa, pte_t flag
     const size_t i3 = (va >> 30) & 0x1ffu;
     const size_t i2 = (va >> 21) & 0x1ffu;
 
-    struct ptbl *const pdpt = get_or_alloc_table(ptbl, i4, flags, false);
+    struct ptbl *const pdpt = get_or_alloc_table(ptbl, i4, flags);
     if (!pdpt) {
         return false;
     }
-    struct ptbl *const pd = get_or_alloc_table(pdpt, i3, flags, false);
+    struct ptbl *const pd = get_or_alloc_table(pdpt, i3, flags);
     if (!pd) {
         return false;
     }
@@ -149,7 +158,7 @@ static bool map_2m(struct ptbl *ptbl, virt_addr_t va, phys_addr_t pa, pte_t flag
     return true;
 }
 
-static virt_addr_t map_range(
+virt_addr_t ptbl_map(
     struct ptbl *ptbl, virt_addr_t va, phys_addr_t pa_start, phys_addr_t pa_end, pte_t flags) {
     kassert(pa_end > pa_start);
     kassert(va % PAGE_SIZE == 0);
@@ -167,34 +176,139 @@ static virt_addr_t map_range(
         bool can_use_huge = (len >= HUGE_PAGE_SIZE) && ((va_cur & (HUGE_PAGE_SIZE - 1)) == 0)
             && ((pa_cur & (HUGE_PAGE_SIZE - 1)) == 0);
 
-        if (can_use_huge) {
-            if (!map_2m(ptbl, va_cur, pa_cur, flags)) {
-                goto err;
-            }
+        if (can_use_huge && map_2m(ptbl, va_cur, pa_cur, flags)) {
             va_cur += HUGE_PAGE_SIZE;
             pa_cur += HUGE_PAGE_SIZE;
             len -= HUGE_PAGE_SIZE;
-        } else {
-            if (!map_4k(ptbl, va_cur, pa_cur, flags)) {
-                goto err;
-            }
+        } else if (map_4k(ptbl, va_cur, pa_cur, flags)) {
             va_cur += PAGE_SIZE;
             pa_cur += PAGE_SIZE;
             len -= PAGE_SIZE;
+        } else {
+            goto err;
         }
     }
 
     return va_cur;
 
 err:
-    //pagetable_unmap(ptbl, va, pa_cur - pa, false);
-    //return 0;
-    panic("map_range()");
+    ptbl_unmap(ptbl, va, va_cur, false);
+    return 0;
 }
 
-virt_addr_t ptbl_map(
-    struct ptbl *ptbl, virt_addr_t va, phys_addr_t pa_start, phys_addr_t pa_end, pte_t flags) {
-    return map_range(ptbl, va, pa_start, pa_end, flags);
+static bool deallocate_pt(phys_addr_t pt_pa) {
+    if (deallocate_page(pt_pa)) {
+        return true;
+    }
+    struct ptbl *const pt = (struct ptbl *)phys_to_virt_table(pt_pa);
+    memset(pt, 0, sizeof(*pt));
+    return false;
+}
+
+static bool unmap_table(struct ptbl *ptbl, bool (*deallocate)(phys_addr_t)) {
+    bool deallocatable = true;
+    for (size_t i = 0; i < PAGETABLE_LENGTH; i++) {
+        pte_t *const entry = &ptbl->entries[i];
+        if (!(*entry & PTE_FLAG_PRESENT)) {
+            continue;
+        }
+
+        const phys_addr_t pt_pa = *entry & PTE_MASK_ADDR;
+        if ((*entry & PTE_FLAG_HUGE) || deallocate(pt_pa)) {
+            *entry = 0;
+        } else {
+            deallocatable = false;
+        }
+    }
+    return deallocatable;
+}
+
+static bool deallocate_pdt(phys_addr_t pd_pa) {
+    struct ptbl *const pd = (struct ptbl *)phys_to_virt_table(pd_pa);
+    return unmap_table(pd, deallocate_pt) && deallocate_page(pd_pa);
+}
+
+static bool deallocate_pdpt(phys_addr_t pdpt_pa) {
+    struct ptbl *const pdpt = (struct ptbl *)phys_to_virt_table(pdpt_pa);
+    return unmap_table(pdpt, deallocate_pdt) && deallocate_page(pdpt_pa);
+}
+
+static virt_addr_t unmap_next(struct ptbl *ptbl, virt_addr_t va, virt_addr_t end) {
+    const uint16_t i4 = (va >> 39) & 0x1ffu;
+    const uint16_t i3 = (va >> 30) & 0x1ffu;
+    const uint16_t i2 = (va >> 21) & 0x1ffu;
+    const uint16_t i1 = (va >> 12) & 0x1ffu;
+
+    const virt_addr_t bits4 = 1ull << 39;
+    const virt_addr_t bits3 = 1ull << 30;
+    const virt_addr_t bits2 = 1ull << 21;
+    const virt_addr_t bits1 = 1ull << 12;
+
+    pte_t *const pml4e = &ptbl->entries[i4];
+    const bool level4 = (va & (bits4 - 1)) == 0 && end - va >= bits4;
+    kassert(!(*pml4e & PTE_FLAG_HUGE), "unexpected huge page");
+    if (level4 && (*pml4e & PTE_FLAG_PRESENT) && deallocate_pdpt(*pml4e & PTE_MASK_ADDR)) {
+        *pml4e = 0;
+    }
+    if (!(*pml4e & PTE_FLAG_PRESENT)) {
+        return (va + bits4) & ~(bits4 - 1);
+    }
+
+    struct ptbl *const pdpt = (struct ptbl *)phys_to_virt_table(*pml4e & PTE_MASK_ADDR);
+    pte_t *const pdpe = &pdpt->entries[i3];
+    const bool level3 = (va & (bits3 - 1)) == 0 && end - va >= bits3;
+    kassert(!(*pdpe & PTE_FLAG_HUGE), "unexpected huge page");
+    if (level3 && (*pdpe & PTE_FLAG_PRESENT) && deallocate_pdt(*pdpe & PTE_MASK_ADDR)) {
+        *pdpe = 0;
+    }
+    if (!(*pdpe & PTE_FLAG_PRESENT)) {
+        return (va + bits3) & ~(bits3 - 1);
+    }
+
+    struct ptbl *const pd = (struct ptbl *)phys_to_virt_table(*pdpe & PTE_MASK_ADDR);
+    pte_t *const pde = &pd->entries[i2];
+    const bool level2 = (va & (bits2 - 1)) == 0 && end - va >= bits2;
+    if (level2 && (*pde & PTE_FLAG_PRESENT)) {
+        if ((*pde & PTE_FLAG_HUGE) || deallocate_pt(*pde & PTE_MASK_ADDR)) {
+            *pde = 0;
+        }
+    }
+    if (!(*pde & PTE_FLAG_PRESENT)) {
+        return (va + bits2) & ~(bits2 - 1);
+    }
+    if (*pde & PTE_FLAG_HUGE && !expand_hugepage(pde)) {
+        return va;
+    }
+
+    struct ptbl *const pt = (struct ptbl *)phys_to_virt_table(*pde & PTE_MASK_ADDR);
+    pt->entries[i1] = 0;
+    return va + bits1;
+}
+
+virt_addr_t ptbl_unmap(
+    struct ptbl *ptbl, virt_addr_t va_start, virt_addr_t va_end, bool flush_tlb) {
+    kassert(va_start % PAGE_SIZE == 0);
+    kassert(va_end % PAGE_SIZE == 0);
+
+    const virt_size_t len = va_end - va_start;
+    const bool invlpg = flush_tlb && (len < HUGE_PAGE_SIZE);
+    virt_addr_t va = va_start;
+
+    while (va != va_end) {
+        const virt_addr_t va_next = unmap_next(ptbl, va, va_end);
+        if (va_next == va) {
+            break;
+        }
+        if (invlpg) {
+            asm_tlb_flush_for(va);
+        }
+        va = va_next - va < va_end - va ? va_next : va_end;
+    }
+
+    if (flush_tlb && !invlpg) {
+        asm_write_cr3(asm_read_cr3());
+    }
+    return va;
 }
 
 static void do_direct_map(struct ptbl *ptbl) {
@@ -226,7 +340,10 @@ static void do_direct_map(struct ptbl *ptbl) {
             pa_end = DIRECT_MAP_END_VIRT - DIRECT_MAP_START_VIRT;
         }
 
-        map_range(ptbl, va_start, pa_start, pa_end, PTE_FLAG_PRESENT | PTE_FLAG_WRITABLE);
+        const virt_addr_t result =
+            ptbl_map(ptbl, va_start, pa_start, pa_end, PTE_FLAG_PRESENT | PTE_FLAG_WRITABLE);
+        kassert(result != 0, "mm: cannot initialize page");
+
         mmap_extend_tmpalloc(g_mmap_mut, pa_end);
     }
 }
@@ -257,16 +374,23 @@ void mm_kptbl_init(struct mmap_mut *mut) {
 
     // kernel image
     virt_addr_t va = KERNEL_START_VIRT;
-    va = map_range(
+
+    va = ptbl_map(
         ptbl, va, (phys_addr_t)__kernel_start_lma, (phys_addr_t)__rodata_end_lma, PTE_FLAG_PRESENT);
-    va = map_range(ptbl, va, (phys_addr_t)__rodata_end_lma, (phys_addr_t)__before_stack_lba,
+    kassert(va != 0, "mm: cannot initialize page");
+
+    va = ptbl_map(ptbl, va, (phys_addr_t)__rodata_end_lma, (phys_addr_t)__before_stack_lba,
         PTE_FLAG_PRESENT | PTE_FLAG_WRITABLE);
-    map_range(ptbl, KSTACK_START_VIRT, (phys_addr_t)__stack_bottom_lma,
+    kassert(va != 0, "mm: cannot initialize page");
+
+    va = ptbl_map(ptbl, KSTACK_START_VIRT, (phys_addr_t)__stack_bottom_lma,
         (phys_addr_t)__kernel_end_lma, PTE_FLAG_PRESENT | PTE_FLAG_WRITABLE);
+    kassert(va != 0, "mm: cannot initialize page");
 
     // direct map (early)
-    map_range(
+    va = ptbl_map(
         ptbl, DIRECT_MAP_START_VIRT, 0, EARLYMAP_END_PHYS, PTE_FLAG_PRESENT | PTE_FLAG_WRITABLE);
+    kassert(va != 0, "mm: cannot initialize page");
 
     // update cr3
     // old ptbl points in bootstrap map, which is invalid from now.
